@@ -7,3 +7,6 @@ node_modules/
 tests/fixtures/module/.terraform/*
 !tests/fixtures/module/.terraform/modules/
 /THIRD-PARTY-LICENSES.txt
+!tests/fixtures/nulls/.terraform/
+tests/fixtures/nulls/.terraform/*
+!tests/fixtures/nulls/.terraform/modules/

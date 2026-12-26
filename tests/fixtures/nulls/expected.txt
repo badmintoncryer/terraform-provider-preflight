@@ -1,0 +1,8 @@
+
+ERROR tests/fixtures/nulls/queue/main.tf:6  module.bad.aws_sqs_queue.q
+  deduplication_scope is set on a standard queue (fifo_queue is not true); CreateQueue fails with "You can specify the deduplication_scope only when fifo_queue is set to true."
+  fix: Set fifo_queue: true (and name the queue *.fifo) or drop the FIFO-only attributes
+  rule: pf-sqs-fifo-only-attributes
+
+4 resources, 51 rules checked: 1 errors, 0 warnings
+19 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

@@ -4,6 +4,12 @@
 off:
   pf-secretsmanager-rotation-lambda: AWS が管理するシークレットでは rotation_lambda_arn が要らず、plan からは見分けられない
   pf-appsync-fn-vtl-requires-function-version: provider が function_version を空のまま送るため、失敗するかを確かめていない
+  pf-lambda-zipfile-handler-missing: filename は ZIP ファイルの場所で、CloudFormation の ZipFile（コードそのもの）とは違う
+  pf-lambda-zipfile-handler-module: 同上
+  pf-lambda-cfnresponse-import: 同上
+  pf-elbv2-tg-lambda-no-vpc: 対象が Lambda のとき、provider は vpc_id を送らない
+  pf-elbv2-tg-attr-dereg-delay-lambda: 対象が Lambda のとき、provider は deregistration_delay を送らない
+  pf-s3-bucket-namespace-account-regional-name: Terraform では、決まった形の名前を bucket にそのまま書ける
 
 # 往復テストでは確かめられないが、tests/fixtures/reject と accept で確かめ、AWS でも落ちた
 on:

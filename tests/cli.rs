@@ -59,6 +59,11 @@ fn module() {
 fn references() {
     snapshot("references", 1);
 }
+/// 変数の既定値が null のモジュール。書かれていない設定を、書かれているとは見ないこと
+#[test]
+fn nulls() {
+    snapshot("nulls", 1);
+}
 #[test]
 fn dynamic_block() {
     snapshot("dynamic", 1);

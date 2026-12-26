@@ -3,7 +3,7 @@ use crate::{
     convert,
     data::data,
     hcl::{self, Tree},
-    plan::{self, id, native},
+    plan::{self, Maybe, id, native},
     report::{Finding, Report},
 };
 use anyhow::Result;
@@ -211,9 +211,33 @@ fn wording(s: &str) -> String {
 }
 
 pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -> Result<Report> {
-    let d = data();
     let tree = Tree::load(dir);
-    let rs = plan::resources(plan, &tree, d);
+    let mut rep = pass(plan, dir, &tree, exclude, warn, Maybe::Written)?;
+    // 変数を通した値は、null で「書かれていない」のかもしれない。どちらでも出る指摘だけを残す
+    if !rep.findings.is_empty() {
+        let key = |f: &Finding| (f.rule.clone(), f.address.clone(), f.message.clone());
+        let other = pass(plan, dir, &tree, exclude, warn, Maybe::Absent)?;
+        let both: BTreeMap<_, _> = other.findings.iter().map(|f| (key(f), f.error)).collect();
+        rep.findings.retain_mut(|f| {
+            let error = both.get(&key(f));
+            f.unsure |= f.error && error == Some(&false);
+            f.error &= error == Some(&true);
+            error.is_some()
+        });
+    }
+    Ok(rep)
+}
+
+fn pass(
+    plan: &Value,
+    dir: &Path,
+    tree: &Tree,
+    exclude: &BTreeSet<String>,
+    warn: bool,
+    maybe: Maybe,
+) -> Result<Report> {
+    let d = data();
+    let rs = plan::resources(plan, tree, d, maybe);
     let child = plan::children(d);
     let mut inv: HashMap<&str, Vec<&str>> = HashMap::new();
     for (ct, m) in &d.map {
@@ -283,6 +307,7 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
             rep.opaque.push((r.addr.into(), o.unk.clone()))
         }
         miss.extend(o.unk);
+        miss.extend(r.vague.iter().cloned());
         types.insert(ct.to_string());
         doc.insert(id(i), json!({"Type": ct, "Properties": o.props}));
         info.insert(

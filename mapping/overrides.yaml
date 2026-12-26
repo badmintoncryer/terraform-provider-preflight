@@ -215,6 +215,8 @@ AWS::EC2::EIPAssociation:
   resource: aws_eip_association
 AWS::EC2::FlowLog:
   resource: aws_flow_log
+  attributes:
+    - DeliverLogsPermissionArn <- iam_role_arn
 AWS::EC2::Instance:
   attributes:
     - ImageId <- ami

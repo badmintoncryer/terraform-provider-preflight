@@ -3269,7 +3269,8 @@
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
    {"c":"TrafficType","t":"traffic_type","ck":"string","tk":"string","how":"exact"},
    {"c":"TagFieldSpecifications[].ResourceType","t":"tag_field_specification[].resource_type","ck":"string","tk":"string","how":"exact"},
-   {"c":"TagFieldSpecifications[].TagKeys","t":"tag_field_specification[].tag_keys","ck":"slist","tk":"list","how":"exact"}
+   {"c":"TagFieldSpecifications[].TagKeys","t":"tag_field_specification[].tag_keys","ck":"slist","tk":"list","how":"exact"},
+   {"c":"DeliverLogsPermissionArn","t":"iam_role_arn","how":"manual"}
  ]},
  "AWS::EC2::KeyPair": {"tf":"aws_key_pair","how":"auto","pairs":[
    {"c":"KeyName","t":"key_name","ck":"string","tk":"string","how":"exact"},

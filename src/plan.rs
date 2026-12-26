@@ -8,6 +8,7 @@ use hcl_edit::{expr::Expression, structure::Body};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::{
+    cell::RefCell,
     collections::{BTreeSet, HashMap},
     sync::OnceLock,
 };
@@ -24,6 +25,7 @@ pub struct Res<'a> {
     pub mkey: String,
     pub cfg: Option<&'a Value>,
     pub vals: Value,
+    pub vague: Vec<String>,
     pub region: Option<String>,
     pub kids: Vec<(String, usize)>,
 }
@@ -34,7 +36,22 @@ fn bare(a: &str) -> String {
         .into_owned()
 }
 
+/// 式に直接書かれた値か。変数などを通した値は、呼ぶ側が null にしているかもしれない
+fn literal(e: Option<&Value>) -> bool {
+    e.is_some_and(|e| e.get("constant_value").is_some())
+}
+
+/// 「書かれているかもしれない」値の扱い。両方で出た指摘だけを信じる
+#[derive(Clone, Copy, PartialEq)]
+pub enum Maybe {
+    Written,
+    Absent,
+}
+
 struct Resolver<'a> {
+    maybe: Maybe,
+    /// あるかどうかが apply まで決まらない部分
+    vague: RefCell<Vec<String>>,
     by: HashMap<String, Vec<(usize, Option<String>)>>,
     tree: &'a Tree,
 }
@@ -80,6 +97,7 @@ impl Resolver<'_> {
         unk: &Value,
         ex: Option<&Value>,
         body: Option<&Body>,
+        at: (&str, &BTreeSet<String>),
         module: &str,
         me: &Option<String>,
     ) -> Value {
@@ -101,8 +119,20 @@ impl Resolver<'_> {
             });
             let attr = body.and_then(|b| b.get_attribute(k)).map(|a| &a.value);
             if u == &json!(true) {
-                if e.is_some() {
-                    o.insert(k.clone(), self.expr(attr, module, me));
+                let path = format!("{}{k}", at.0);
+                let block = at.1.contains(&format!("{path}."));
+                // 中身が apply まで決まらない dynamic ブロック
+                if a.is_null() && ex.is_none() && !at.0.is_empty() && block {
+                    self.vague.borrow_mut().push(path.clone());
+                }
+                // dynamic ブロックの中は式が残らない。provider が決めない属性なら、書かれている
+                if e.is_some() || !block && !at.1.contains(&path) {
+                    let v = self.expr(attr, module, me);
+                    // 書かなければ AWS が決める属性は、変数が null でも同じ「不明」になる
+                    let maybe = v == unknown() && (block || at.1.contains(&path));
+                    if !maybe || self.maybe == Maybe::Written {
+                        o.insert(k.clone(), v);
+                    }
                 }
                 continue;
             }
@@ -134,6 +164,7 @@ impl Resolver<'_> {
                                     ul.and_then(|u| u.get(i)).unwrap_or(&Value::Null),
                                     ne,
                                     nb,
+                                    (&format!("{}{k}.", at.0), at.1),
                                     module,
                                     me,
                                 )
@@ -181,7 +212,13 @@ impl Resolver<'_> {
             let falsy = matches!(a, Value::Bool(false))
                 || a.as_f64() == Some(0.0)
                 || a.as_str() == Some("");
-            if e.is_none() && !KEEP.contains(&k.as_str()) && (ex.is_some() || falsy) {
+            // dynamic ブロックの中は式が残らないので、偽や 0 は書かれているかもしれない
+            let dynamic = ex.is_none() && !at.0.is_empty() && self.maybe == Maybe::Written;
+            if e.is_none() && !KEEP.contains(&k.as_str()) && (ex.is_some() || falsy && !dynamic) {
+                continue;
+            }
+            // null を渡された属性に、provider が偽や 0 を入れたのかもしれない
+            if falsy && !literal(e) && e.is_some() && self.maybe == Maybe::Absent {
                 continue;
             }
             if !a.is_null() {
@@ -223,7 +260,7 @@ pub fn children(d: &Data) -> HashMap<&str, Vec<(&str, &Value)>> {
     child
 }
 
-pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data) -> Vec<Res<'a>> {
+pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Vec<Res<'a>> {
     let mut cfg = HashMap::new();
     configs(&plan["configuration"]["root_module"], "", &mut cfg);
     let default_region = plan["configuration"]["provider_config"]
@@ -262,6 +299,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data) -> Vec<Res<'a>> {
             module,
             mkey,
             vals: Value::Null,
+            vague: vec![],
             region: rc["change"]["after"]["region"]
                 .as_str()
                 .map(String::from)
@@ -280,7 +318,13 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data) -> Vec<Res<'a>> {
             .or_default()
             .push((i, ix(r.rc)));
     }
-    let cx = Resolver { by, tree };
+    let none = BTreeSet::new();
+    let cx = Resolver {
+        maybe,
+        vague: RefCell::default(),
+        by,
+        tree,
+    };
     for r in &mut rs {
         let b = cx.tree.resource(&r.mkey, r.ty, r.name).map(|x| &x.1.body);
         r.vals = cx.build(
@@ -288,9 +332,11 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data) -> Vec<Res<'a>> {
             &r.rc["change"]["after_unknown"],
             r.cfg.map(|c| &c["expressions"]),
             b,
+            ("", d.computed.get(r.ty).unwrap_or(&none)),
             &r.module,
             &ix(r.rc),
         );
+        r.vague = cx.vague.take();
     }
     // 分かれているリソース（S3 のライフサイクルなど）を親へ寄せる
     let child = children(d);
@@ -322,6 +368,8 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data) -> Vec<Res<'a>> {
                 .unwrap()
                 .push(v);
             rs[p].kids.push((key, i));
+            let vague = rs[i].vague.clone();
+            rs[p].vague.extend(vague);
         }
     }
     rs

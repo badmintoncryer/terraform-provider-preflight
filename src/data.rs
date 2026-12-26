@@ -1,6 +1,9 @@
 //! 実行ファイルに埋め込んだデータ（ルール、対応表、provider が止めるルールの記録）
 use serde_json::Value;
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::OnceLock,
+};
 
 pub struct Data {
     pub rules_version: String,
@@ -8,6 +11,8 @@ pub struct Data {
     pub libs: Vec<(String, String)>,
     pub map: BTreeMap<String, Value>,
     pub provider: Value,
+    /// リソースの型 → provider や AWS が値を決めることのある属性
+    pub computed: BTreeMap<String, BTreeSet<String>>,
 }
 pub fn data() -> &'static Data {
     static D: OnceLock<Data> = OnceLock::new();
@@ -31,6 +36,7 @@ pub fn data() -> &'static Data {
                 .map(|(k, x)| (k.clone(), x.clone()))
                 .collect(),
             provider: v["provider"].take(),
+            computed: serde_json::from_value(v["computed"].take()).expect("embedded data"),
         }
     })
 }

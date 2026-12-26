@@ -74,5 +74,5 @@ ERROR tests/fixtures/reject/main.tf:152  aws_s3_object.tags
   fix: Keep at most 10 tags on the object
   rule: tf-s3-object-tag-limit
 
-23 resources, 406 rules checked: 15 errors, 0 warnings
-87 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+23 resources, 403 rules checked: 15 errors, 0 warnings
+90 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
