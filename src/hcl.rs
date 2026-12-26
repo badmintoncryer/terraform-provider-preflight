@@ -7,6 +7,7 @@ use hcl_edit::{
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 pub struct File {
@@ -130,6 +131,33 @@ pub fn nested<'a>(b: &'a Body, name: &'a str) -> Vec<&'a Block> {
 fn dynamic<'a>(b: &'a Body, name: &str) -> Option<&'a Block> {
     b.get_blocks("dynamic")
         .find(|d| d.labels.first().is_some_and(|l| l.as_str() == name))
+}
+
+/// Whether a `# tfpf:ignore <rule id>` comment covers this finding. It counts on the line itself, in the comment lines
+/// right above it, and right above the resource, where it covers the whole resource.
+pub fn ignored(f: &File, b: &Block, line: usize, rule: &str) -> bool {
+    static R: OnceLock<regex::Regex> = OnceLock::new();
+    let r = R.get_or_init(|| {
+        regex::Regex::new(r"(?:#|//)\s*tfpf:ignore\s+((?:(?:pf|tf)-[\w-]+[\s,]*)+)").unwrap()
+    });
+    let hit = |s: &str| {
+        r.captures(s)
+            .is_some_and(|c| c[1].split([' ', ',', '\t']).any(|x| x == rule))
+    };
+    let lines: Vec<&str> = f.text.lines().collect();
+    let first = b
+        .ident
+        .span()
+        .map(|s| f.text[..s.start].matches('\n').count() + 1);
+    [Some(line), first].into_iter().flatten().any(|n| {
+        n > 0
+            && (n == line && lines.get(n - 1).is_some_and(|l| hit(l))
+                || lines[..(n - 1).min(lines.len())]
+                    .iter()
+                    .rev()
+                    .take_while(|l| l.trim_start().starts_with(['#', '/']))
+                    .any(|l| hit(l)))
+    })
 }
 
 /// 属性の行。無ければ一番近い親の行

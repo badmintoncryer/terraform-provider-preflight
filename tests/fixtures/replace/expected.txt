@@ -1,0 +1,19 @@
+
+ERROR tests/fixtures/replace/main.tf:18  aws_lb_target_group.gone
+  aws_lb_target_group.gone would be destroyed first, and its replacement would then fail to create. You would be left without it until this is fixed.
+  health_check.timeout 20 is not smaller than health_check.interval 10 ("Health check timeout '20' must be smaller than the interval '10'")
+  fix: Keep the timeout strictly below the interval
+  rule: pf-elbv2-hc-timeout-interval
+
+ERROR tests/fixtures/replace/main.tf:30  aws_lb_target_group.kept
+  health_check.timeout 20 is not smaller than health_check.interval 10 ("Health check timeout '20' must be smaller than the interval '10'")
+  fix: Keep the timeout strictly below the interval
+  rule: pf-elbv2-hc-timeout-interval
+
+ERROR tests/fixtures/replace/main.tf:41  aws_lb_target_group.new
+  health_check.timeout 20 is not smaller than health_check.interval 10 ("Health check timeout '20' must be smaller than the interval '10'")
+  fix: Keep the timeout strictly below the interval
+  rule: pf-elbv2-hc-timeout-interval
+
+3 resources, 50 rules checked: 3 errors, 0 warnings
+14 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

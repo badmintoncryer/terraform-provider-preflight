@@ -69,6 +69,17 @@ fn dynamic_block() {
     snapshot("dynamic", 1);
 }
 
+/// A replacement that would fail after the old one is gone, and one where the old one stays
+#[test]
+fn replace() {
+    snapshot("replace", 1);
+}
+/// `# tfpf:ignore <rule id>` comments
+#[test]
+fn ignore() {
+    snapshot("ignore", 1);
+}
+
 #[test]
 fn json_format() {
     let o = run(&fixture("reject"), &["--format", "json"]);

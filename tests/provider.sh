@@ -7,6 +7,7 @@ tf="${TF_BIN:-terraform}"
 case "$(uname -s)" in Linux) os=linux ;; Darwin) os=darwin ;; *) os=windows ;; esac
 case "$(uname -m)" in x86_64) arch=amd64 ;; *) arch=arm64 ;; esac
 exe=""; if [ "$os" = windows ]; then exe=.exe; fi
+fixtures="$(cd "$(dirname "$0")/fixtures" && pwd)"
 work="$(mktemp -d)"
 cp "$(dirname "$0")/fixtures/provider/main.tf" "$work"
 # registry.terraform.io と registry.opentofu.org のどちらから取る形でも、手元のものを使う
@@ -46,5 +47,41 @@ say "apply stops before anything is created, also when there is a state to lock"
 if "$tf" apply -no-color -auto-approve -var timeout=20 > out.txt 2>&1; then cat out.txt; exit 1; fi
 must "health_check.timeout 20 is not smaller"
 if grep -q "Creating\.\.\." out.txt; then cat out.txt; exit 1; fi
-cat out.txt | tail -12
+say "a variable typed in at the prompt stops the run, because nothing was checked"
+if echo 20 | "$tf" plan -no-color > out.txt 2>&1; then cat out.txt; exit 1; fi
+must "Not checked: "
+say "a comment skips the rule"
+sed -i.bak 's/^\( *\)timeout  = /\1# tfpf:ignore pf-elbv2-hc-timeout-interval\n&/' main.tf
+"$tf" plan -no-color -var timeout=20 > out.txt 2>&1 || { cat out.txt; exit 1; }
+must "data.preflight_check.this: Read complete"
+
+say "a replacement that would fail after the old one is gone (the state is read, in a workspace)"
+mkdir "$work/replace" && cd "$work/replace"
+cp "$fixtures/replace/main.tf" .
+cat > check.tf <<EOF
+terraform {
+  required_providers {
+    preflight = { source = "badmintoncryer/preflight" }
+  }
+}
+data "preflight_check" "this" {}
+EOF
+"$tf" init -input=false > /dev/null
+"$tf" workspace new other > /dev/null
+mkdir -p terraform.tfstate.d/other
+cp "$fixtures/replace/state.json" terraform.tfstate.d/other/terraform.tfstate
+if "$tf" plan -no-color -refresh=false > out.txt 2>&1; then cat out.txt; exit 1; fi
+must "aws_lb_target_group.gone would be destroyed first"
+if grep -q "aws_lb_target_group.kept would be destroyed" out.txt; then cat out.txt; exit 1; fi
+tail -40 out.txt
+
+say "a saved plan is applied, and then there are no changes"
+mkdir "$work/saved" && cd "$work/saved"
+cp ../replace/check.tf .
+echo 'resource "terraform_data" "made" {}' > main.tf
+"$tf" init -input=false > /dev/null
+"$tf" plan -no-color -input=false -refresh -out=saved.tfplan > out.txt 2>&1 || { cat out.txt; exit 1; }
+"$tf" apply -no-color -input=false saved.tfplan > out.txt 2>&1 || { cat out.txt; exit 1; }
+"$tf" plan -no-color > out.txt 2>&1 || { cat out.txt; exit 1; }
+must "No changes"
 echo ok

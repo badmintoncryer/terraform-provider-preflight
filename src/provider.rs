@@ -144,7 +144,7 @@ fn schema() -> ProviderSchema {
             Schema {
                 block: Some(Block {
                     attributes: vec![
-                        attribute("enforce", json!("bool"), "Set to false to report findings as warnings instead of stopping the run."),
+                        attribute("enforce", json!("bool"), "Set to false to get warnings instead of stopping the run."),
                         attribute("exclude", json!(["list", "string"]), "Rule ids to skip."),
                     ],
                     description: "Stops terraform plan and apply on settings that AWS would reject during apply.".into(),
@@ -166,8 +166,8 @@ enum Parent {
     Skip,
 }
 fn parent_args(args: &[OsString]) -> Parent {
-    // 値を次の引数で受け取るもの
-    const VALUE: [&str; 5] = ["var", "var-file", "target", "replace", "exclude"];
+    // Flags to pass on, which take a value
+    const VALUE: [&str; 6] = ["var", "var-file", "target", "replace", "exclude", "state"];
     let mut it = args.iter().skip(1);
     let command = it
         .by_ref()
@@ -196,7 +196,6 @@ fn parent_args(args: &[OsString]) -> Parent {
             }
             // 値を取る残りの引数の値を、保存した plan と取り違えない
             "out"
-            | "state"
             | "state-out"
             | "backup"
             | "lock-timeout"
@@ -233,6 +232,59 @@ impl Drop for Temp {
     }
 }
 
+/// The state file on this machine that terraform is using. None when the state is kept elsewhere.
+fn local_state(args: &[OsString]) -> Option<PathBuf> {
+    let mut it = args.iter().map(|a| a.to_string_lossy());
+    let mut given = None;
+    while let Some(a) = it.next() {
+        let a = a.trim_start_matches('-');
+        if a == "state" {
+            given = it.next().map(|v| v.into_owned());
+        } else if let Some(v) = a.strip_prefix("state=") {
+            given = Some(v.to_string());
+        }
+    }
+    if let Some(g) = given {
+        return Some(g.into());
+    }
+    let data = PathBuf::from(std::env::var_os("TF_DATA_DIR").unwrap_or(".terraform".into()));
+    let backend: Value = std::fs::read(data.join("terraform.tfstate"))
+        .ok()
+        .and_then(|s| serde_json::from_slice(&s).ok())
+        .map(|v: Value| v["backend"].clone())
+        .unwrap_or_default();
+    if !backend.is_null() && backend["type"] != "local" {
+        return None;
+    }
+    let config = |k: &str, default: &str| {
+        let v = backend["config"][k].as_str().filter(|s| !s.is_empty());
+        PathBuf::from(v.unwrap_or(default))
+    };
+    let workspace = std::env::var("TF_WORKSPACE")
+        .or_else(|_| std::fs::read_to_string(data.join("environment")))
+        .unwrap_or_default();
+    Some(match workspace.trim() {
+        "" | "default" => config("path", "terraform.tfstate"),
+        w => config("workspace_dir", "terraform.tfstate.d")
+            .join(w)
+            .join("terraform.tfstate"),
+    })
+}
+/// On Windows nobody else can read the state file while terraform holds its lock. A memory map can, so make a copy that
+/// way. A state that does not exist yet has no copy either, and terraform takes that as an empty one.
+fn copy_state(from: &Path, to: &Path) -> Result<()> {
+    let Ok(f) = std::fs::File::open(from) else {
+        return Ok(());
+    };
+    if f.metadata()?.len() > 0 {
+        // SAFETY: terraform does not write to the state while it makes a plan
+        let map = unsafe { memmap2::Mmap::map(&f) }.context("could not read the state file")?;
+        std::fs::write(to, &map[..])?;
+    }
+    Ok(())
+}
+
+/// None when there is nothing to check
 fn plan_again() -> Result<Option<Value>> {
     let mut sys = System::new()?;
     let kind = ProcessRefreshKind::nothing()
@@ -276,24 +328,35 @@ fn plan_again() -> Result<Option<Value>> {
     } else {
         c.arg("plan");
     }
+    c.args(&args);
+    if cfg!(windows)
+        && let Some(state) = local_state(&args)
+    {
+        let copy = tmp.0.join("state");
+        copy_state(&state, &copy)?;
+        c.arg(format!("-state={}", copy.display()));
+    }
     let r = c
-        .args(args)
         .args([
             "-input=false",
             "-lock=false",
             "-refresh=false",
             "-no-color",
-            "-detailed-exitcode=false",
+            "-detailed-exitcode",
         ])
         .arg(format!("-out={}", file.display()))
         .output()
         .context("could not run terraform plan")?;
-    if !r.status.success() {
+    // No changes, so there is nothing that could fail
+    if r.status.code() == Some(0) {
+        return Ok(None);
+    }
+    if r.status.code() != Some(2) {
         let text = String::from_utf8_lossy(&r.stderr).into_owned();
         if text.contains("No value for required variable") {
             bail!(
                 "A variable was typed in at the prompt, and it cannot be read from here. \
-                 Pass it with -var, a .tfvars file or TF_VAR_… to have this configuration checked."
+                 Pass it with -var, a .tfvars file or TF_VAR_<name>."
             );
         }
         // 同じエラーは、親の plan がそのまま全文を出す
@@ -302,9 +365,7 @@ fn plan_again() -> Result<Option<Value>> {
             .find(|l| l.starts_with("Error"))
             .unwrap_or("no message")
             .to_string();
-        bail!(
-            "terraform plan failed when it was run again for the check. Fix this first:\n{first}"
-        );
+        bail!("terraform plan failed when it was run again for the check:\n{first}");
     }
     terraform_json(terraform(exe), Path::new("."), &file).map(Some)
 }
@@ -322,13 +383,6 @@ fn terraform(exe: &Path) -> Command {
     c
 }
 
-fn warning(summary: &str, detail: String) -> Diagnostic {
-    Diagnostic {
-        severity: WARNING,
-        summary: summary.into(),
-        detail,
-    }
-}
 fn diagnostic(f: &Finding) -> Diagnostic {
     let mut detail = String::new();
     if f.line > 0 {
@@ -344,10 +398,24 @@ fn diagnostic(f: &Finding) -> Diagnostic {
     if !f.fix.is_empty() {
         detail += &format!("Fix: {}\n", f.fix);
     }
-    detail += &format!("Rule: {}", f.rule);
+    detail += &format!("Rule: {}\n", f.rule);
+    // A module that was downloaded cannot be edited. Terraform does not wrap indented lines.
+    detail += &if f.line == 0 || f.file.starts_with(".terraform/") {
+        "To skip it, add the rule to exclude.".into()
+    } else {
+        format!(
+            "To skip it, put this on the line above:\n    # tfpf:ignore {}",
+            f.rule
+        )
+    };
+    let what = format!("{}: {}", f.address, f.message);
+    let (summary, detail) = match f.loss() {
+        Some(l) => (l, format!("{what}\n\n{detail}")),
+        None => (what, detail),
+    };
     Diagnostic {
         severity: if f.error { ERROR } else { WARNING },
-        summary: format!("{}: {}", f.address, f.message),
+        summary,
         detail,
     }
 }
@@ -374,16 +442,12 @@ fn read(config: &Value) -> Vec<Diagnostic> {
             detail: String::new(),
         }];
     }
+    let warn = config["enforce"] == json!(false);
     let run = || -> Result<Vec<Diagnostic>> {
         let Some(plan) = plan_again()? else {
             return Ok(vec![]);
         };
-        let rep = check::check(
-            &plan,
-            Path::new("."),
-            &exclude,
-            config["enforce"] == json!(false),
-        )?;
+        let rep = check::check(&plan, Path::new("."), &exclude, warn)?;
         Ok(rep
             .findings
             .iter()
@@ -391,11 +455,15 @@ fn read(config: &Value) -> Vec<Diagnostic> {
             .map(diagnostic)
             .collect())
     };
+    // A check that did not run must not look like one that passed, so this stops the run as well
     run().unwrap_or_else(|e| {
-        vec![warning(
-            "tf-preflight could not check this configuration",
-            format!("{e:#}"),
-        )]
+        vec![Diagnostic {
+            severity: if warn { WARNING } else { ERROR },
+            summary: "Not checked: tf-preflight could not check this configuration".into(),
+            detail: format!(
+                "{e:#}\n\nTo go on without the check, set enforce = false in data \"preflight_check\"."
+            ),
+        }]
     })
 }
 

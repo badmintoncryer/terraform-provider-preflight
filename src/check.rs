@@ -222,6 +222,9 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
             let error = both.get(&key(f));
             f.unsure |= f.error && error == Some(&false);
             f.error &= error == Some(&true);
+            if f.unsure {
+                f.destroyed = None;
+            }
             error.is_some()
         });
     }
@@ -260,6 +263,7 @@ fn pass(
         unchecked: vec![],
         no_rules: BTreeSet::new(),
         opaque: vec![],
+        ignored: 0,
     };
     let mut types: BTreeSet<String> = BTreeSet::new();
     for (i, r) in rs.iter().enumerate() {
@@ -479,8 +483,8 @@ fn pass(
             } else {
                 None
             };
-            let (file, line) = tree
-                .resource(&r.mkey, r.ty, r.name)
+            let source = tree.resource(&r.mkey, r.ty, r.name);
+            let (file, line) = source
                 .map(|(f, b)| {
                     (
                         dir.join(&f.path)
@@ -494,6 +498,10 @@ fn pass(
                     )
                 })
                 .unwrap_or_default();
+            if source.is_some_and(|(f, b)| hcl::ignored(f, b, line, &x.rule_id)) {
+                rep.ignored += 1;
+                continue;
+            }
             // 対応表に無い属性が書かれているとき、「無い」という指摘は言い切れない
             let mut cur = Some(&inf.props);
             for s in &ps {
@@ -520,7 +528,14 @@ fn pass(
                 map.map(|m| wording(&rename(s, m, &inf.src, &names)))
                     .unwrap_or_else(|| s.to_string())
             };
+            // Without create_before_destroy, the old one is already gone when the create fails
+            let destroyed = [own, inf.i]
+                .into_iter()
+                .find(|i| rs[*i].rc["change"]["actions"] == json!(["delete", "create"]))
+                .filter(|_| is_err && !unsure)
+                .map(|i| rs[i].addr.to_string());
             rep.findings.push(Finding {
+                destroyed,
                 error: is_err && !unsure && !warn,
                 unsure,
                 rule: x.rule_id.clone(),
@@ -534,7 +549,18 @@ fn pass(
         }
     }
     rep.findings.sort_by(|a, b| {
-        (&a.file, a.line, &a.address, &a.rule).cmp(&(&b.file, b.line, &b.address, &b.rule))
+        let key = |f: &Finding| {
+            // What would be lost comes first
+            let kept = f.destroyed.is_none();
+            (
+                kept,
+                f.file.clone(),
+                f.line,
+                f.address.clone(),
+                f.rule.clone(),
+            )
+        };
+        key(a).cmp(&key(b))
     });
     Ok(rep)
 }

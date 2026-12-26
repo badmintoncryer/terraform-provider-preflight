@@ -14,8 +14,19 @@ pub struct Finding {
     pub message: String,
     pub fix: String,
     pub url: String,
+    /// The resource that Terraform destroys before it creates the replacement that would fail
+    pub destroyed: Option<String>,
 }
 impl Finding {
+    /// What this finding costs beyond a failed run
+    pub fn loss(&self) -> Option<String> {
+        self.destroyed.as_ref().map(|a| {
+            format!(
+                "{a} would be destroyed first, and its replacement would then fail to create. \
+                 You would be left without it until this is fixed."
+            )
+        })
+    }
     fn severity(&self) -> &'static str {
         if self.error { "error" } else { "warning" }
     }
@@ -31,6 +42,8 @@ pub struct Report {
     pub no_rules: BTreeSet<String>,
     /// apply まで値が決まらず、中を見られなかった設定
     pub opaque: Vec<(String, Vec<String>)>,
+    /// Findings skipped by a comment in the configuration
+    pub ignored: usize,
 }
 
 /// 単語の間で折り返す
@@ -81,6 +94,7 @@ impl Report {
                 json!({
                     "severity": f.severity(), "unsure": f.unsure, "rule": f.rule, "address": f.address,
                     "file": f.file, "line": f.line, "message": f.message, "fix": f.fix, "url": f.url,
+                    "destroyedFirst": f.destroyed,
                 })
             })
             .collect();
@@ -98,6 +112,7 @@ impl Report {
             "rulesNotChecked": self.unchecked,
             "typesWithoutRules": self.no_rules,
             "unknownUntilApply": opaque,
+            "ignoredByComment": self.ignored,
             "findings": findings,
         })
     }
@@ -113,7 +128,13 @@ impl Report {
         for f in &self.findings {
             // GitHub は注釈の長い行を折り返さず、右が切れる
             let text = esc(&fold(
-                &format!("{}: {}\nfix: {}", f.address, f.message, f.fix),
+                &format!(
+                    "{}{}: {}\nfix: {}",
+                    f.loss().map(|l| l + "\n").unwrap_or_default(),
+                    f.address,
+                    f.message,
+                    f.fix
+                ),
                 90,
             ));
             let _ = writeln!(
@@ -151,10 +172,13 @@ impl Report {
             };
             let _ = writeln!(
                 o,
-                "| {mark} | `{}`<br>{}:{} | {}<br>{rule} | {} |",
+                "| {mark} | `{}`<br>{}:{} | {}{}<br>{rule} | {} |",
                 cell(&f.address),
                 f.file,
                 f.line,
+                f.loss()
+                    .map(|l| format!("**{}**<br>", cell(&l)))
+                    .unwrap_or_default(),
                 cell(&f.message),
                 cell(&f.fix)
             );
@@ -178,6 +202,9 @@ impl Report {
         for f in &self.findings {
             let mark = if f.error { "ERROR" } else { "WARN " };
             writeln!(o, "\n{mark} {}:{}  {}", f.file, f.line, f.address)?;
+            if let Some(l) = f.loss() {
+                writeln!(o, "  {l}")?;
+            }
             writeln!(o, "  {}", f.message)?;
             if f.unsure {
                 writeln!(
@@ -198,6 +225,9 @@ impl Report {
             self.errors(),
             self.warnings()
         )?;
+        if self.ignored > 0 {
+            writeln!(o, "{} findings ignored by comments", self.ignored)?;
+        }
         for (address, attributes) in &self.opaque {
             writeln!(
                 o,
