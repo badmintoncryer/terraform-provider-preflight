@@ -1,0 +1,30 @@
+# action.yml を利用者と同じ形で使い、注釈が出ることを確かめる。
+# リリース前でも動くように、実行ファイルはその場で作る。
+name: try-annotations
+on:
+  pull_request:
+permissions:
+  contents: read
+  checks: read
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      TF_PREFLIGHT_DIST: ${{ github.workspace }}/dist
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup update stable --no-self-update && rustup default stable && rustup target add x86_64-unknown-linux-musl
+      - run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          cargo build --release --locked --target x86_64-unknown-linux-musl
+          mkdir dist && cd dist
+          tar -czf tf-preflight-x86_64-unknown-linux-musl.tar.gz -C ../target/x86_64-unknown-linux-musl/release tfpf
+          sha256sum *.tar.gz > SHA256SUMS
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=demo init -input=false > /dev/null
+      - uses: ./
+        with:
+          working-directory: demo
