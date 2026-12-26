@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 実行ファイルを provider として本物の terraform に読み込ませ、止まることを確かめる。AWS には接続しない。
+# Loads the binary into a real terraform as a provider and checks that it stops the run. Never connects to AWS.
 #   tests/provider.sh target/release/tfpf
 set -euo pipefail
 bin="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -10,7 +10,7 @@ exe=""; if [ "$os" = windows ]; then exe=.exe; fi
 fixtures="$(cd "$(dirname "$0")/fixtures" && pwd)"
 work="$(mktemp -d)"
 cp "$(dirname "$0")/fixtures/provider/main.tf" "$work"
-# registry.terraform.io と registry.opentofu.org のどちらから取る形でも、手元のものを使う
+# Use the local copy, whether it is asked for from registry.terraform.io or registry.opentofu.org
 for host in registry.terraform.io registry.opentofu.org; do
   dir="$work/mirror/$host/badmintoncryer/preflight/0.1.0/${os}_$arch"
   mkdir -p "$dir"
@@ -28,7 +28,7 @@ provider_installation {
   direct { exclude = [$ours] }
 }
 EOF
-# RC があれば、それを使う（registry につながらない環境で、手元の置き場を使うため）
+# Use RC when it is set (for a machine that cannot reach the registry and has its own mirror)
 export TF_CLI_CONFIG_FILE="${RC:-$PWD/cli.tfrc}"
 "$tf" init -input=false > /dev/null
 say() { echo "--- $1"; }

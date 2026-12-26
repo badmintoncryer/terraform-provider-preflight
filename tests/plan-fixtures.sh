@@ -1,5 +1,5 @@
 #!/bin/sh
-# tests/fixtures/*/plan.json を作り直す（名前を渡すとその 1 つだけ）。AWS には接続しない（偽の認証情報で plan だけを実行する）。
+# Rebuilds tests/fixtures/*/plan.json (only one of them when given its name). Never connects to AWS: it only runs plan, with fake credentials.
 set -eu
 cd "$(dirname "$0")/fixtures"
 export AWS_EC2_METADATA_DISABLED=true

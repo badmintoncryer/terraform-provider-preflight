@@ -1,4 +1,4 @@
-//! .tf を読み、リソースの位置と、書かれた式を引く
+//! Reads the .tf files, to find where a resource is and which expressions were written
 use hcl_edit::{
     Span,
     expr::{Expression, TraversalOperator},
@@ -20,7 +20,7 @@ pub struct Tree {
     mods: HashMap<String, Vec<File>>,
 }
 
-/// `aws_x.name[...].attr` の形の参照
+/// A reference of the form `aws_x.name[...].attr`
 #[derive(Debug, Clone)]
 pub struct Reference {
     pub ty: String,
@@ -160,7 +160,7 @@ pub fn ignored(f: &File, b: &Block, line: usize, rule: &str) -> bool {
     })
 }
 
-/// 属性の行。無ければ一番近い親の行
+/// The line of an attribute, or of its closest parent when it is not there
 pub fn line(f: &File, b: &Block, path: &[(String, Option<usize>)], leaf: Option<&str>) -> usize {
     let ln = |o: usize| f.text[..o].matches('\n').count() + 1;
     let start = |b: &Block| b.ident.span().map(|s| ln(s.start)).unwrap_or(1);
@@ -170,7 +170,7 @@ pub fn line(f: &File, b: &Block, path: &[(String, Option<usize>)], leaf: Option<
             if let Some(s) = a.key.span() {
                 at = ln(s.start)
             }
-            // JSON や list の中は、同じ名前が1つだけのときに限って行を絞る
+            // Inside JSON or a list, narrow it down only when the name occurs once
             if let (Some(l), Some(s)) = (leaf, a.value.span()) {
                 let re = regex::Regex::new(&format!(
                     r#"(?i)(^|[\s{{,"])({})"?\s*[=:]"#,

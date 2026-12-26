@@ -1,8 +1,8 @@
-// provider の検査（terraform validate）がすでに止めるルールを調べ、mapping/provider.json に書く。
-// ルールの fail / pass テンプレートを Terraform の設定に直し、fail だけで出るエラーがあれば「止まる」とみなす。
-// 値は、その検査が最初に入っていると確かめた provider の版。それ以上の版では、そのルールを動かさない。
+// Finds the rules that the provider's own checks (terraform validate) already cover, and writes them to mapping/provider.json.
+// Turns the fail / pass templates of a rule into Terraform. If an error occurs only on fail, the provider covers the rule.
+// The value is the first provider version confirmed to have the check. The rule is not run from that version on.
 //
-//   node scripts/provider.js <terraform init ずみのフォルダ>
+//   node scripts/provider.js <a folder where terraform init was run>
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -21,7 +21,7 @@ const PS = {
   'AWS::StackId': 's',
   'AWS::NoValue': null,
 };
-/** テンプレート 1 枚を { 型: { 名前: 中身 } } にする。名前には pre を付け、どの例の指摘かを後で見分ける */
+/** Turns one template into { type: { name: body } }. Names get the prefix pre, to tell later which example an error is about */
 function toConfig(t, pre) {
   const R = t.Resources || {},
     P = t.Parameters || {};
@@ -113,14 +113,14 @@ function toConfig(t, pre) {
   return out;
 }
 
-// 変換で生まれただけのエラー。provider の値の検査ではないので数えない
+// Errors that come only from the conversion. They are not the provider's checks of values, so they do not count
 const CONVERSION =
   /Missing required argument|Unsupported (argument|block)|Insufficient .* blocks|resolve:ssm|Reference to undeclared|Too many .* blocks|Incorrect attribute value type|Invalid reference|No declaration/;
 
 function validate(dir) {
   return new Promise((resolve, reject) => {
     const bin = process.env.TF_BIN || 'terraform';
-    // エラーがあると終了コードは 1 になるので、JSON が読めるかどうかだけを見る
+    // The exit code is 1 when there are errors, so only look at whether the JSON can be read
     execFile(bin, ['validate', '-json'], { cwd: dir, maxBuffer: 3e8 }, (err, out) => {
       try {
         resolve(JSON.parse(out).diagnostics);
@@ -131,7 +131,7 @@ function validate(dir) {
   });
 }
 
-/** まとめて 1 回の validate に通し、ルールごとに fail だけで出たエラーを返す */
+/** Runs everything through one validate, and returns for each rule the errors that occur only on fail */
 async function check(batch, init) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'provider-check-'));
   fs.symlinkSync(path.join(init, '.terraform'), path.join(dir, '.terraform'));

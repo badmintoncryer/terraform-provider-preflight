@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always
-      # 実際の AWS には接続しない
+      # Never connects to the real AWS
       AWS_EC2_METADATA_DISABLED: 'true'
     defaults:
       run:
@@ -40,14 +40,14 @@ jobs:
         run: |
           cargo build --release --locked
           tests/provider.sh target/release/tfpf
-      # 本物の terraform plan を通して、終わりまで動くことを確かめる
+      # Runs a real terraform plan from start to end
       - name: end to end
         run: |
           cargo build --release --locked
           bin="$PWD/target/release/tfpf"
           for want in reject:1 accept:0; do
             cd "tests/fixtures/${want%:*}"
-            rm .terraform.lock.hcl # Linux のハッシュしか入っていない
+            rm .terraform.lock.hcl # it only has the hashes for Linux
             terraform init -input=false > /dev/null
             code=0; "$bin" --format json > out.json || code=$?
             head -4 out.json

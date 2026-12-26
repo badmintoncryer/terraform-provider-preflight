@@ -1,5 +1,5 @@
-# 実行ファイルを作り、GitHub のリリースに置く。Cargo.toml の version と同じ v<版> のタグで動く。
-# 手で動かすと、リリースは作らずに実行ファイルだけを作る。
+# Builds the binaries and puts them in a GitHub release. Runs on a v<version> tag that matches the version in Cargo.toml.
+# When started by hand, it only builds the binaries and makes no release.
 name: release
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
         if: github.ref_type == 'tag'
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: rustup update stable --no-self-update && rustup default stable && rustup target add ${{ matrix.targets }}
-      # どの Linux でも動くように、C のライブラリごと 1 つのファイルにする
+      # Links the C library in as well, so one file works on any Linux
       - run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
         if: runner.os == 'Linux'
       - uses: Swatinem/rust-cache@v2
@@ -38,7 +38,7 @@ jobs:
             cargo build --release --locked --target "$t"
             exe=tfpf; [ "$RUNNER_OS" = Windows ] && exe=tfpf.exe
             bin="target/$t/release/$exe"
-            # 作ったファイルそのもので、落ちる例と通る例を確かめる
+            # Runs the built file itself on a failing and a passing example
             code=0; "$bin" -C tests/fixtures/reject --plan tests/fixtures/reject/plan.json > /dev/null || code=$?
             [ "$code" = 1 ]
             "$bin" -C tests/fixtures/accept --plan tests/fixtures/accept/plan.json

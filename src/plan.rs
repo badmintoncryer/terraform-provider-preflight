@@ -1,4 +1,4 @@
-//! plan の JSON から、利用者が書いた値だけを取り出す
+//! Extracts from the plan JSON only the values that the user wrote
 use crate::{
     convert::{is_fn, unknown},
     data::Data,
@@ -13,7 +13,7 @@ use std::{
     sync::OnceLock,
 };
 
-/// provider の既定値が CloudFormation の既定値と違うもの
+/// Where the provider's default differs from CloudFormation's default
 const KEEP: [&str; 1] = ["return_data"];
 
 pub struct Res<'a> {
@@ -36,12 +36,12 @@ fn bare(a: &str) -> String {
         .into_owned()
 }
 
-/// 式に直接書かれた値か。変数などを通した値は、呼ぶ側が null にしているかもしれない
+/// Whether the value is written directly in the expression. The caller may have made anything else null, for example a variable
 fn literal(e: Option<&Value>) -> bool {
     e.is_some_and(|e| e.get("constant_value").is_some())
 }
 
-/// 「書かれているかもしれない」値の扱い。両方で出た指摘だけを信じる
+/// How to take a value that may or may not be written. Only findings that occur both ways are trusted
 #[derive(Clone, Copy, PartialEq)]
 pub enum Maybe {
     Written,
@@ -50,7 +50,7 @@ pub enum Maybe {
 
 struct Resolver<'a> {
     maybe: Maybe,
-    /// あるかどうかが apply まで決まらない部分
+    /// Parts that may or may not exist, which is not known until apply
     vague: RefCell<Vec<String>>,
     by: HashMap<String, Vec<(usize, Option<String>)>>,
     tree: &'a Tree,
@@ -83,7 +83,7 @@ impl Resolver<'_> {
             {
                 Some((t, None)) => json!({"Ref": id(t)}),
                 Some((t, Some(a))) if a == "id" => json!({"Ref": id(t)}),
-                // ルールは CloudFormation の属性名（Arn）で見る
+                // The rules look for the CloudFormation attribute name (Arn)
                 Some((t, Some(a))) if a == "arn" => json!({"Fn::GetAtt": [id(t), "Arn"]}),
                 Some((t, Some(a))) => json!({"Fn::GetAtt": [id(t), a]}),
                 None => unknown(),
@@ -121,14 +121,14 @@ impl Resolver<'_> {
             if u == &json!(true) {
                 let path = format!("{}{k}", at.0);
                 let block = at.1.contains(&format!("{path}."));
-                // 中身が apply まで決まらない dynamic ブロック
+                // A dynamic block whose content is not known until apply
                 if a.is_null() && ex.is_none() && !at.0.is_empty() && block {
                     self.vague.borrow_mut().push(path.clone());
                 }
-                // dynamic ブロックの中は式が残らない。provider が決めない属性なら、書かれている
+                // Expressions inside a dynamic block are not in the plan. An attribute that the provider does not decide was written
                 if e.is_some() || !block && !at.1.contains(&path) {
                     let v = self.expr(attr, module, me);
-                    // 書かなければ AWS が決める属性は、変数が null でも同じ「不明」になる
+                    // When AWS decides an attribute that is not written, a null variable gives the same "unknown"
                     let maybe = v == unknown() && (block || at.1.contains(&path));
                     if !maybe || self.maybe == Maybe::Written {
                         o.insert(k.clone(), v);
@@ -176,7 +176,7 @@ impl Resolver<'_> {
                     continue;
                 }
                 if let Some(ul) = ul.filter(|u| u.iter().any(|x| x == &json!(true))) {
-                    // set は並びが変わるので、式の中の参照を出てきた順に当てる
+                    // A set changes the order, so assign the references in the expression in the order they occur
                     let refs: Vec<Value> = if let Value::Array(v) = self.expr(attr, module, me) {
                         v.into_iter().filter(is_fn).collect()
                     } else {
@@ -207,16 +207,16 @@ impl Resolver<'_> {
                     continue;
                 }
             }
-            // 利用者が書いていない値は provider が埋めた既定値なので、書かれていない扱いにする
+            // A value that the user did not write is the provider's default, so take it as not written
             let falsy = matches!(a, Value::Bool(false))
                 || a.as_f64() == Some(0.0)
                 || a.as_str() == Some("");
-            // dynamic ブロックの中は式が残らないので、偽や 0 は書かれているかもしれない
+            // Expressions inside a dynamic block are not in the plan, so false or 0 may have been written
             let dynamic = ex.is_none() && !at.0.is_empty() && self.maybe == Maybe::Written;
             if e.is_none() && !KEEP.contains(&k.as_str()) && (ex.is_some() || falsy && !dynamic) {
                 continue;
             }
-            // null を渡された属性に、provider が偽や 0 を入れたのかもしれない
+            // The provider may have put false or 0 in an attribute that was given null
             if falsy && !literal(e) && e.is_some() && self.maybe == Maybe::Absent {
                 continue;
             }
@@ -245,7 +245,7 @@ fn configs<'a>(m: &'a Value, pre: &str, out: &mut HashMap<String, &'a Value>) {
     }
 }
 
-/// 親へ寄せる側のリソースの型と、その親の CloudFormation の型
+/// The resource types that go into a parent, with the CloudFormation type of that parent
 pub fn children(d: &Data) -> HashMap<&str, Vec<(&str, &Value)>> {
     let mut child: HashMap<&str, Vec<(&str, &Value)>> = HashMap::new();
     for (ct, m) in &d.map {
@@ -336,7 +336,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
         );
         r.vague = cx.vague.take();
     }
-    // 分かれているリソース（S3 のライフサイクルなど）を親へ寄せる
+    // Bring separate resources (such as the S3 lifecycle) into their parent
     let child = children(d);
     for i in 0..rs.len() {
         for (ct, c) in child.get(rs[i].ty).into_iter().flatten() {

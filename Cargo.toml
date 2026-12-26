@@ -1,5 +1,5 @@
 [package]
-# 設定ファイル名と表示はこの値から作る。打つコマンドの名前は下の [[bin]]
+# The config file name and the messages come from this value. The command's name is in [[bin]] below
 name = "tf-preflight"
 version = "0.1.0"
 edition = "2024"
@@ -7,7 +7,7 @@ description = "Catch Terraform AWS configurations that pass plan but fail at app
 license = "Apache-2.0"
 repository = "https://github.com/badmintoncryer/tf-preflight"
 include = ["/src", "/data", "/README.md", "/LICENSE"]
-# 公開の準備ができるまで、うっかり cargo publish しないように止めておく
+# Prevents an accidental cargo publish until the project is ready for it
 publish = false
 
 [[bin]]
@@ -22,7 +22,7 @@ flate2 = "1"
 hcl-edit = "0.9"
 regex = "1"
 
-# Terraform の provider として動くための部品
+# What it takes to run as a Terraform provider
 base64 = "0.23"
 http = "1"
 memmap2 = "0.9"

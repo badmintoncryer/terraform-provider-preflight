@@ -19,7 +19,7 @@ data "aws_iam_policy_document" "send" {
     }
   }
 }
-# queue_url に ARN を渡している
+# queue_url is given an ARN
 resource "aws_sqs_queue_policy" "arn" {
   queue_url = aws_sqs_queue.q.arn
   policy    = data.aws_iam_policy_document.send.json

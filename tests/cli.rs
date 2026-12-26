@@ -1,5 +1,5 @@
-//! 保存した plan を実行ファイルに渡し、表示を丸ごと見比べる。
-//! 表示を変えたときは UPDATE=1 cargo test で expected.txt を書き直し、差分を目で見る。
+//! Gives a saved plan to the binary and compares everything it prints.
+//! After changing the output, run UPDATE=1 cargo test to rewrite expected.txt, and read the diff.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -39,27 +39,27 @@ fn snapshot(name: &str, code: i32) {
     assert_eq!(stdout(&o), want);
 }
 
-/// AWS で実際に apply して、15 個とも落ちることを確かめた設定（2026-12-26）
+/// All 15 really failed when they were applied on AWS (2026-12-26)
 #[test]
 fn reject() {
     snapshot("reject", 1);
 }
-/// reject と同じ 15 個を直したもの。15 個とも作れることを確かめた
+/// The same 15 as in reject, fixed. All 15 could be created
 #[test]
 fn accept() {
     snapshot("accept", 0);
 }
-/// モジュール、for_each、リソースごとのリージョン
+/// Modules, for_each, and a region per resource
 #[test]
 fn module() {
     snapshot("module", 1);
 }
-/// まだ作っていないリソースへの参照。値が無くても、何を指しているかで分かるもの
+/// References to resources that do not exist yet. What they point at is enough, without a value
 #[test]
 fn references() {
     snapshot("references", 1);
 }
-/// 変数の既定値が null のモジュール。書かれていない設定を、書かれているとは見ないこと
+/// A module whose variables default to null. Settings that are not written must not be taken as written
 #[test]
 fn nulls() {
     snapshot("nulls", 1);
@@ -87,7 +87,7 @@ fn json_format() {
     assert_eq!(v["errors"], 15);
     assert_eq!(v["findings"].as_array().unwrap().len(), 15);
 }
-/// 注釈、ログの文、実行結果のページのまとめ
+/// Annotations, the text in the log, and the summary on the page of the run
 #[test]
 fn github_format() {
     let summary = Path::new(env!("CARGO_TARGET_TMPDIR")).join("summary.md");
@@ -121,7 +121,7 @@ fn exclude() {
     assert!(stderr(&o).contains("pf-no-such-rule"));
 }
 
-/// 設定ファイルだけを書き換えた写しで試す
+/// Runs on a copy where only the config file differs
 fn with_config(case: &str, config: &str) -> Output {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(case)

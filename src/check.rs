@@ -1,4 +1,4 @@
-//! ルールを通し、指摘を Terraform の名前とファイルの行に戻す
+//! Runs the rules, and turns the findings back into Terraform names and file lines
 use crate::{
     convert,
     data::data,
@@ -19,7 +19,7 @@ use std::{
     sync::OnceLock,
 };
 
-/// 利用者が書いたのに対応表に無い属性
+/// Attributes that the user wrote but the mapping does not have
 fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
     let strip = |t: &str| t.replace("[]", "").replace("[0]", "");
     let known: BTreeSet<String> = m["pairs"]
@@ -84,7 +84,7 @@ fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
     }
     let mut out = BTreeSet::new();
     go(vals, "", &known, ig, f, &mut out);
-    // 値が state に残らない write-only の属性は、plan では空に見える
+    // Write-only attributes never reach the state, and look empty in a plan
     for k in cfg
         .and_then(|c| c["expressions"].as_object())
         .into_iter()
@@ -96,7 +96,7 @@ fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
     }
     out.into_iter().collect()
 }
-/// 本体の版。.terraform.lock.hcl から読む
+/// The provider's version, from .terraform.lock.hcl
 fn provider_version(dir: &Path) -> Option<Vec<u64>> {
     let s = std::fs::read_to_string(dir.join(".terraform.lock.hcl")).ok()?;
     let c = Regex::new(r#"(?s)provider "[^"]*hashicorp/aws" \{.*?version\s*=\s*"([^"]+)""#)
@@ -108,7 +108,7 @@ fn ver(s: &str) -> Option<Vec<u64>> {
     s.split('.').map(|x| x.parse().ok()).collect()
 }
 
-/// 指摘の文にある CloudFormation の名前を、Terraform の名前に置き換える
+/// Replaces the CloudFormation names in a message with the Terraform names
 fn rename(
     msg: &str,
     m: &Value,
@@ -163,7 +163,7 @@ fn rename(
                 .and_then(|s| s.first().cloned())
                 .filter(|s| !s.is_empty())
         };
-        // 英単語と同じ名前（Memory など）は、小文字が続く1語なら触らない
+        // Names that are also English words (such as Memory) stay as they are when they are one word in lower case after the first letter
         if c[0].contains('.')
             && let Some(p) = m["pairs"].as_array().unwrap().iter().find(|p| {
                 p["c"]
@@ -187,7 +187,7 @@ fn rename(
     .into_owned()
 }
 
-/// CloudFormation の言い回しを、Terraform の利用者に通じる言葉に直す
+/// Rewrites CloudFormation phrases into words that Terraform users know
 fn wording(s: &str) -> String {
     static R: OnceLock<Vec<(Regex, &str)>> = OnceLock::new();
     let rules = R.get_or_init(|| {
@@ -213,7 +213,7 @@ fn wording(s: &str) -> String {
 pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -> Result<Report> {
     let tree = Tree::load(dir);
     let mut rep = pass(plan, dir, &tree, exclude, warn, Maybe::Written)?;
-    // 変数を通した値は、null で「書かれていない」のかもしれない。どちらでも出る指摘だけを残す
+    // A value that came through a variable may be null, which means not written. Keep only findings that occur either way
     if !rep.findings.is_empty() {
         let key = |f: &Finding| (f.rule.clone(), f.address.clone(), f.message.clone());
         let other = pass(plan, dir, &tree, exclude, warn, Maybe::Absent)?;
@@ -325,7 +325,7 @@ fn pass(
             },
         );
     }
-    // 出てくる型に関係するルールだけを組み込む
+    // Load only the rules about types that occur
     let pv = provider_version(dir);
     let touches = |r: &Value| {
         r["types"]
@@ -351,7 +351,7 @@ fn pass(
             rep.unchecked.push(rid.into());
             continue;
         }
-        // 本体が止めるようになった版からは外す
+        // Leave out rules that the provider itself covers from this version on
         if let (Some(p), Some(s)) = (&pv, d.provider[rid].as_str().and_then(ver))
             && *p >= s
         {
@@ -460,7 +460,7 @@ fn pass(
                     .map(|x| x.1.to_string())
                     .unwrap_or_default()
             }
-            // 変更の無いリソースは、AWS がすでに受け付けている
+            // AWS has already accepted a resource that does not change
             let noop = |i: usize| rs[i].rc["change"]["actions"] == json!(["no-op"]);
             if noop(own) && noop(inf.i) {
                 continue;
@@ -502,7 +502,7 @@ fn pass(
                 rep.ignored += 1;
                 continue;
             }
-            // 対応表に無い属性が書かれているとき、「無い」という指摘は言い切れない
+            // When an attribute that the mapping lacks is written, a finding that something is missing is not certain
             let mut cur = Some(&inf.props);
             for s in &ps {
                 cur = cur.and_then(|c| {
@@ -588,7 +588,7 @@ mod tests {
         }
     }
 
-    /// 埋め込んだルールが、サービスごとにすべてエンジンに読み込めること
+    /// The engine can load all embedded rules, service by service
     #[test]
     fn every_rule_compiles() {
         let d = data();

@@ -1,5 +1,5 @@
-// 対応表にしたがって、Terraform の値と CloudFormation のプロパティを相互に変換する。
-// toCfn は src/convert.rs と同じ動きをする。gate.js のために toTf もある
+// Converts between Terraform values and CloudFormation properties, following the mapping.
+// toCfn does the same as src/convert.rs. toTf exists for gate.js
 const { cloudformation } = require('./inputs.js');
 const segs = (p) =>
   p.split('.').map((s) => {
@@ -65,7 +65,7 @@ function typeAt(ct, p) {
 }
 const up = (s) => s[0].toUpperCase() + s.slice(1),
   low = (s) => s[0].toLowerCase() + s.slice(1);
-// JSON 文字列の中身を CloudFormation の型に合わせて PascalCase / camelCase に直す
+// Changes the keys inside a JSON string to PascalCase / camelCase, as the CloudFormation type wants them
 function recase(v, t, dir) {
   if (!t || isFn(v)) return v;
   if (t.k === 'list' && Array.isArray(v)) return v.map((x) => recase(x, t.el, dir));
@@ -82,7 +82,7 @@ function recase(v, t, dir) {
   return v;
 }
 
-// 1対1で書けない形だけ、小さな関数で補う
+// Small functions only for the shapes that cannot be written one to one
 const F = {
   ddb: {
     c(v, p) {
@@ -230,7 +230,7 @@ function toCfn(ct, m, vals, opt = {}) {
       src[cs.map((s, i) => s.n).join('.')] = p.t;
     }
   }
-  // 中身が空のブロックも「書かれている」ことは残す
+  // An empty block still counts as written
   for (const p of m.pairs) {
     const cs = segs(p.c),
       ts = segs(p.t);

@@ -1,16 +1,17 @@
-# 往復テスト（scripts/gate.js）の判定を、手で上書きするもの。理由を必ず書く。
+# Overrides for what the round trip test (scripts/gate.js) decides. Always give the reason.
 
-# 往復テストは通るが、provider の動きが CloudFormation と違うので使わない
+# These pass the round trip test, but the provider behaves differently from CloudFormation, so they are not used
 off:
-  pf-secretsmanager-rotation-lambda: AWS が管理するシークレットでは rotation_lambda_arn が要らず、plan からは見分けられない
-  pf-appsync-fn-vtl-requires-function-version: provider が function_version を空のまま送るため、失敗するかを確かめていない
-  pf-lambda-zipfile-handler-missing: filename は ZIP ファイルの場所で、CloudFormation の ZipFile（コードそのもの）とは違う
-  pf-lambda-zipfile-handler-module: 同上
-  pf-lambda-cfnresponse-import: 同上
-  pf-elbv2-tg-lambda-no-vpc: 対象が Lambda のとき、provider は vpc_id を送らない
-  pf-elbv2-tg-attr-dereg-delay-lambda: 対象が Lambda のとき、provider は deregistration_delay を送らない
-  pf-s3-bucket-namespace-account-regional-name: Terraform では、決まった形の名前を bucket にそのまま書ける
+  pf-secretsmanager-rotation-lambda: Secrets managed by AWS need no rotation_lambda_arn, and a plan does not tell them apart
+  pf-appsync-fn-vtl-requires-function-version: The provider sends an empty function_version, and it is not confirmed that this fails
+  pf-lambda-zipfile-handler-missing: filename is the path of a ZIP file, unlike ZipFile in CloudFormation, which is the code itself
+  pf-lambda-zipfile-handler-module: Same as above
+  pf-lambda-cfnresponse-import: Same as above
+  pf-elbv2-tg-lambda-no-vpc: The provider does not send vpc_id when the target is a Lambda function
+  pf-elbv2-tg-attr-dereg-delay-lambda: The provider does not send deregistration_delay when the target is a Lambda function
+  pf-s3-bucket-namespace-account-regional-name: In Terraform, a name of the required form can be written directly in bucket
+  pf-lambda-url-qualifier-permission-match: Fires when the function also has a permission without a qualifier, which is fine next to one for the alias. AWS does not reject it either
 
-# 往復テストでは確かめられないが、tests/fixtures/reject と accept で確かめ、AWS でも落ちた
+# The round trip test cannot confirm these. tests/fixtures/reject and accept do, and they failed on AWS as well
 on:
-  pf-iam-inline-policy-size: inline_policy と aws_iam_role_policy の 2 通りがあり、往復すると片方に寄る
+  pf-iam-inline-policy-size: There are two forms, inline_policy and aws_iam_role_policy, and a round trip turns them into one

@@ -1,8 +1,20 @@
 # tf-preflight
 
-For the Terraform AWS provider: catch settings that pass `terraform plan` but that AWS rejects at `terraform apply`.
+For AWS on Terraform: find out that AWS will reject a setting **before** the old resource is destroyed, and before the change is merged.
 
-Add three lines to your configuration, run `terraform init` once, and keep using Terraform as you do now:
+`terraform plan` does not know many of the limits that AWS enforces. The plan looks fine, the pull request is merged, and then
+`terraform apply` fails halfway:
+
+- **The old one is already gone.** When a change needs a replacement, Terraform destroys the old resource first by default. If AWS
+  then rejects the new one, you are left with neither.
+- **It is already on main.** Part of the change is applied, the rest is not, and the fix has to go through review again.
+
+tf-preflight checks about 2,900 of these limits during `terraform plan` and stops there. It does not catch everything;
+see [what it cannot see](#what-it-cannot-see).
+
+## Use
+
+Add this to your root module and run `terraform init` once. Then keep using `terraform plan` and `terraform apply` as you do now:
 
 ```hcl
 terraform {
@@ -15,23 +27,25 @@ data "preflight_check" "this" {}
 ```
 
 ```console
-$ terraform apply
+$ terraform plan
 ...
-Plan: 2 to add, 0 to change, 0 to destroy.
+Error: aws_lb_target_group.app would be destroyed first, and its replacement would then fail to create. You would be left without it until this is fixed.
 
-Error: aws_lb_target_group.app: health_check.timeout 20 is not smaller than health_check.interval 10
+aws_lb_target_group.app: health_check.timeout 20 is not smaller than
+health_check.interval 10 ("Health check timeout '20' must be smaller than the
+interval '10'")
 
-main.tf line 30:
-    30: timeout  = 20
+main.tf line 18:
+    18: timeout  = 20
 
 Fix: Keep the timeout strictly below the interval
 Rule: pf-elbv2-hc-timeout-interval
+To skip it, put this on the line above:
+    # tfpf:ignore pf-elbv2-hc-timeout-interval
 ```
 
-`terraform plan` accepts that target group. AWS rejects it in the middle of the apply, when other resources are already created.
-tf-preflight knows about 2,900 such constraints and checks them right after the plan.
-
-- **No new command.** Everyone who runs `terraform plan` or `terraform apply` on the configuration gets the check, CI included.
+- **No new command.** Everyone who runs Terraform on the configuration gets the check, CI included. `apply` stops as well, before it
+  creates or destroys anything.
 - **Nothing to set up.** No rules to write, no account, no extra AWS permissions.
 - **Points at your code.** Findings name the Terraform attribute, the file and the line, also through modules, `for_each` and `dynamic`.
 - **Backed by real deployments.** Rules come from [aws-preflight-rules](https://github.com/badmintoncryer/aws-preflight-rules),
@@ -40,25 +54,44 @@ tf-preflight knows about 2,900 such constraints and checks them right after the 
 
 > **Status: no release yet.** Until the first one, build it with `cargo build --release`.
 
-## Settings
+## Skip a rule
+
+In one place, with a comment on the line, on the line above it, or above the resource to cover all of it. The rule id is required:
+
+```hcl
+# tfpf:ignore pf-elbv2-hc-timeout-interval  (say why here)
+timeout = 20
+```
+
+Everywhere, or in a module that you cannot edit:
 
 ```hcl
 data "preflight_check" "this" {
-  exclude = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
-  enforce = false                              # report as warnings, do not stop
+  exclude = ["pf-elbv2-hc-timeout-interval"]
+  enforce = false   # only warn, never stop
 }
 ```
 
 New rules can stop a run after an upgrade. `terraform init` pins the version in `.terraform.lock.hcl`, so that happens only when you
 upgrade on purpose.
 
-How it works: the check runs your `terraform plan` a second time, without the state lock and without refreshing, and applies the rules
-to the result. That adds 5 to 7 seconds. Things to know:
+## Good to know
 
-- A variable that you type at the prompt cannot be passed on. You get a warning that nothing was checked. Use `-var`, a `.tfvars` file or `TF_VAR_...`.
-- With `-target`, Terraform leaves the check out, so nothing is checked.
-- Destroy plans are not checked.
-- On Windows with a local state file, nothing is checked yet: Terraform locks the file, so the second plan cannot read it. You get a warning.
+The check runs your `terraform plan` a second time, without the state lock and without refreshing, and applies the rules to the result.
+
+- **It takes time.** In our tests it added about 5 seconds, or 3 when nothing changes. Data sources are read twice, so slow ones add more.
+- **It never passes silently when it could not check.** The run stops with `Not checked:` and the reason. The usual one is a variable
+  typed in at the prompt: use `-var`, a `.tfvars` file or `TF_VAR_<name>`. With `enforce = false` it is a warning.
+- **`-target` leaves the check out.** Terraform skips the data source, so nothing is checked. Destroy plans and `terraform test` are not
+  checked either.
+- **Do not add `depends_on` to it.** Terraform would then put the check off until the apply, which is too late.
+
+| Where | Status |
+|---|---|
+| Linux, macOS, Windows | Tested on every change, with Terraform |
+| OpenTofu | Tested by hand with 1.13 |
+| Atlantis | Not tested on a server. The commands that it runs by default work (`plan -input=false -refresh -out`, then `apply` of that file) |
+| HCP Terraform, Terraform Enterprise | **Not tested** |
 
 ## As a command
 
@@ -100,8 +133,8 @@ see [action.yml](action.yml). The tag you pin is the version that runs.
 
 ### Settings file
 
-New rules stop the run as soon as you upgrade. If you do not want that surprise in CI, pin the version.
-`.tf-preflight.hcl`, next to your configuration:
+`tfpf:ignore` comments work here too. New rules stop the run as soon as you upgrade. If you do not want that surprise in CI, pin the
+version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
 required_version = "0.1.0"                            # refuse to run with any other version

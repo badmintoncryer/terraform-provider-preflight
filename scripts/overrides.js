@@ -1,4 +1,4 @@
-// mapping/overrides.yaml を読み、map.js の内部の形にする
+// Reads mapping/overrides.yaml into the form that map.js uses
 const fs = require('fs');
 const YAML = require('yaml');
 const { mapping } = require('./inputs.js');

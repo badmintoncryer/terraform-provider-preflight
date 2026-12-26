@@ -1,12 +1,12 @@
-# 自動の対応付け（scripts/map.js）では決まらない所だけを、手で書く。
-# 左が CloudFormation、右が Terraform。[] は繰り返し、[0] は 1 個だけのブロック。
+# Only what the automatic mapping (scripts/map.js) cannot decide is written by hand here.
+# CloudFormation is on the left and Terraform on the right. [] is a repetition, [0] is a block that occurs once.
 #
-#   resource     対応する Terraform のリソース。null は「対応する型が無い」
-#   branches     この枝とこの枝が同じもの、とだけ書く。下の葉は自動で合わせる
-#   attributes   葉どうしの対応。map は値の読み替え、as は JSON の文字列などの種類
-#   merge        別のリソースに分かれているものを親へ寄せる。link は親を指す属性。右側では +<as> と書く
-#   settings     Key と Value の並びになっている設定
-#   code         1 対 1 で書けない形。scripts/convert.js と src/convert.rs の両方にある関数の名前
+#   resource     The matching Terraform resource. null means that there is none
+#   branches     Says only that this branch and that branch are the same. The leaves below are matched automatically
+#   attributes   Matches leaf to leaf. map translates values, as is a kind such as a JSON string
+#   merge        Brings what is a separate resource into its parent. link is the attribute that points at the parent. Written as +<as> on the right
+#   settings     Settings that are a list of Key and Value
+#   code         Shapes that cannot be written one to one. The name of a function in both scripts/convert.js and src/convert.rs
 AWS::APS::Workspace:
   attributes:
     - AlertManagerDefinition <- +am[0].definition

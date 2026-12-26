@@ -1,8 +1,8 @@
-//! Terraform の provider として動く形。.tf に data "preflight_check" を書くと、terraform plan と apply のたびに動く。
+//! Runs as a Terraform provider. With data "preflight_check" in the configuration, it works on every terraform plan and apply.
 //!
-//! data を読むのは plan の途中なので、そこではまだ全体の結果が分からない。そこで、親の terraform と同じ引数でもう一度
-//! plan を実行し（state のロックは取らず、AWS への問い合わせ直しもしない）、その結果をルールに通す。
-//! 指摘をエラーとして返すと、plan も apply も、リソースを作り始める前に止まる。
+//! The data source is read in the middle of a plan, when the full result is not known yet. So it runs plan once more with the
+//! arguments of the parent terraform (without locking the state or refreshing from AWS) and applies the rules to the result.
+//! Findings are returned as errors, which stops both plan and apply before any resource is created.
 use crate::{check, data::data, report::Finding, terraform_json};
 use anyhow::{Context, Result, bail};
 use prost::Message;
@@ -24,13 +24,13 @@ use tonic::{body::Body, server::NamedService};
 const DATA_SOURCE: &str = "preflight_check";
 const NESTED: &str = "TF_PREFLIGHT_NESTED";
 
-/// Terraform から provider として起動されたか
+/// Whether Terraform started this as a provider
 pub fn requested() -> bool {
     std::env::var("TF_PLUGIN_MAGIC_COOKIE")
         .is_ok_and(|v| v == "d602bf8f470bc67ca7faa0386276bbdd4330efaf76d1a219cb4d6991ca9872b2")
 }
 
-// ---- Terraform plugin protocol 6 のうち、使う部分だけ ----
+// ---- The parts of Terraform plugin protocol 6 that are used here ----
 
 #[derive(Clone, PartialEq, Message)]
 struct Empty {}
@@ -99,7 +99,7 @@ struct ProviderSchema {
     #[prost(message, optional, tag = "6")]
     capabilities: Option<Capabilities>,
 }
-/// diagnostics の番号は、呼び出しによって 1 か 2
+/// The field number of diagnostics is 1 or 2, depending on the call
 #[derive(Clone, PartialEq, Message)]
 struct Diagnostics {
     #[prost(message, repeated, tag = "1")]
@@ -155,14 +155,14 @@ fn schema() -> ProviderSchema {
     }
 }
 
-// ---- 検査 ----
+// ---- The check ----
 
-/// 親の terraform に渡された引数から分かったこと
+/// What the arguments of the parent terraform say
 #[derive(Debug, PartialEq)]
 enum Parent {
-    /// 中の plan にも渡す引数
+    /// Arguments to pass on to the inner plan
     Plan(Vec<OsString>),
-    /// destroy など、作るものが無いので調べない
+    /// Nothing is created, as with destroy, so there is nothing to check
     Skip,
 }
 fn parent_args(args: &[OsString]) -> Parent {
@@ -180,7 +180,7 @@ fn parent_args(args: &[OsString]) -> Parent {
     while let Some(a) = it.next() {
         let s = a.to_string_lossy();
         let Some(flag) = s.strip_prefix("--").or(s.strip_prefix('-')) else {
-            return Parent::Skip; // 保存した plan の apply。plan のときに調べてある
+            return Parent::Skip; // applying a saved plan, which was checked when it was made
         };
         let (name, inline) = match flag.split_once('=') {
             Some((n, _)) => (n, true),
@@ -194,7 +194,7 @@ fn parent_args(args: &[OsString]) -> Parent {
                     out.push(v.clone())
                 }
             }
-            // 値を取る残りの引数の値を、保存した plan と取り違えない
+            // Do not take the value of any other flag for a saved plan
             "out"
             | "state-out"
             | "backup"
@@ -214,7 +214,7 @@ fn parent_args(args: &[OsString]) -> Parent {
     Parent::Plan(out)
 }
 
-/// 終わったら消える、本人だけが読めるフォルダ。plan には秘密の値も入る
+/// A folder that only this user can read, and that is deleted at the end. A plan can hold secrets
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Result<Temp> {
@@ -310,7 +310,7 @@ fn plan_again() -> Result<Option<Value>> {
     let tmp = Temp::new()?;
     let file = tmp.0.join("plan");
     let mut c = terraform(exe);
-    // 親が apply のとき、apply 用に環境変数で渡された変数も plan に渡す
+    // When the parent is apply, also pass on the variables given to apply through the environment
     if parent.cmd().iter().any(|a| a == "apply")
         && let Some(v) = std::env::var_os("TF_CLI_ARGS_apply")
     {
@@ -359,7 +359,7 @@ fn plan_again() -> Result<Option<Value>> {
                  Pass it with -var, a .tfvars file or TF_VAR_<name>."
             );
         }
-        // 同じエラーは、親の plan がそのまま全文を出す
+        // The parent's plan shows the same error in full
         let first = text
             .lines()
             .find(|l| l.starts_with("Error"))
@@ -548,7 +548,7 @@ impl tower_service::Service<http::Request<Body>> for Service {
                     })
                     .await
                 }
-                // 調べることが無いもの。空の答えは「問題なし」になる
+                // Calls with nothing to check. An empty answer means "no problem"
                 "GetResourceIdentitySchemas"
                 | "ValidateProviderConfig"
                 | "ValidateDataResourceConfig"
@@ -561,7 +561,7 @@ impl tower_service::Service<http::Request<Body>> for Service {
     }
 }
 
-/// go-plugin が provider を終わらせるときに呼ぶもの
+/// What go-plugin calls to end the provider
 #[derive(Clone)]
 struct Controller;
 impl NamedService for Controller {
@@ -615,7 +615,7 @@ impl AsyncWrite for Io {
     }
 }
 
-/// 起動した terraform だけが持つ証明書と、同じものかを見る
+/// Accepts only the certificate of the terraform that started this
 #[derive(Debug)]
 struct SameClient {
     cert: Vec<u8>,

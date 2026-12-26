@@ -1,4 +1,4 @@
-// convert.js（gate.js が使う）と src/convert.rs（道具が使う）が同じ結果を出すかを見るための例を作る。
+// Writes the examples that show whether convert.js (used by gate.js) and src/convert.rs (used by the tool) give the same result.
 //   node scripts/parity.js && cargo test --release parity -- --ignored
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +8,7 @@ const { toCfn, toTf } = require('./convert.js');
 const map = json(mapping('auto.json'));
 const usable = new Set(fs.readFileSync(mapping('usable.txt'), 'utf8').split('\n'));
 const cases = [];
-// 手元の都合の印（まだ文字列にしていない JSON）を、plan と同じ文字列に直す
+// Turns our own marker (JSON that is not a string yet) into a string, as it is in a plan
 const plain = (v) =>
   JSON.parse(JSON.stringify(v, (_, x) => (x && x.__json !== undefined ? JSON.stringify(x.__json) : x)));
 for (const r of rules().rules) {

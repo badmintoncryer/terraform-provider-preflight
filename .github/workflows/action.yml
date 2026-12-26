@@ -1,5 +1,5 @@
-# action.yml を利用者と同じ形で使い、注釈が出ることを確かめる。
-# リリース前でも動くように、実行ファイルはその場で作る。
+# Uses action.yml the way a user would, and checks that annotations come out.
+# The binary is built on the spot, so this works before any release.
 name: action
 on:
   workflow_dispatch:

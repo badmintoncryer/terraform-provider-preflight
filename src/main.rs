@@ -14,7 +14,7 @@ use std::{
 };
 
 pub const NAME: &str = env!("CARGO_PKG_NAME");
-/// 打つコマンド
+/// The command that people type
 const BIN: &str = env!("CARGO_BIN_NAME");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -26,7 +26,7 @@ struct Options {
     warn: bool,
     skipped: bool,
     format: String,
-    /// terraform plan へそのまま渡す引数
+    /// Arguments passed to terraform plan as they are
     plan_args: Vec<String>,
     required_version: Option<String>,
 }
@@ -62,7 +62,7 @@ Exit code: 0 no errors, 1 errors found, 2 could not check",
     )
 }
 
-/// 設定ファイル。cdk-preflight の exclude / enforce と同じ名前にそろえる
+/// The config file. exclude and enforce have the same names as in cdk-preflight
 fn read_config(o: &mut Options) -> Result<()> {
     use hcl_edit::expr::Expression as E;
     let path = o.dir.join(format!(".{NAME}.hcl"));
@@ -91,7 +91,7 @@ fn terraform() -> Command {
     Command::new(std::env::var("TF_BIN").unwrap_or_else(|_| "terraform".into()))
 }
 
-/// 保存した plan を JSON にする。すでに JSON ならそのまま読む
+/// Turns a saved plan into JSON. What is JSON already is read as it is
 fn show(mut terraform: Command, dir: &Path, file: &Path) -> Result<Vec<u8>> {
     let raw = std::fs::read(file).with_context(|| file.display().to_string())?;
     if raw.first() == Some(&b'{') {
@@ -109,7 +109,7 @@ fn show(mut terraform: Command, dir: &Path, file: &Path) -> Result<Vec<u8>> {
             String::from_utf8_lossy(&r.stderr)
         );
     }
-    // GitHub の hashicorp/setup-terraform は、間に入って出力の前に行を足すことがある
+    // hashicorp/setup-terraform on GitHub wraps terraform and can add lines before the output
     let start = r
         .stdout
         .split_inclusive(|c| *c == b'\n')
@@ -123,8 +123,8 @@ pub fn terraform_json(terraform: Command, dir: &Path, file: &Path) -> Result<ser
     serde_json::from_slice(&show(terraform, dir, file)?).context("the plan is not readable")
 }
 
-/// plan を実行し、保存先を返す。利用者が -out を渡したときはそのファイルを使う。
-/// 渡さないときは .terraform の中に置くので、plan が最後に表示する apply のコマンドがそのまま使える。
+/// Runs the plan and returns where it was saved. When the user passes -out, that file is used.
+/// Otherwise it goes in .terraform, so the apply command that plan prints at the end works as it is.
 fn run_plan(o: &Options) -> Result<PathBuf> {
     let given = o.plan_args.iter().enumerate().find_map(|(i, a)| {
         let a = a
@@ -146,7 +146,7 @@ fn run_plan(o: &Options) -> Result<PathBuf> {
             f
         }
     };
-    // 標準出力を機械が読む形式では、plan の表示を捨てる
+    // When stdout is for a machine, drop what plan prints
     if o.format == "json" {
         c.stdout(Stdio::null());
     }
@@ -231,7 +231,7 @@ fn run() -> Result<bool> {
     };
     let plan = terraform_json(terraform(), &o.dir, &file)?;
     let report = check::check(&plan, &o.dir, &o.exclude, o.warn)?;
-    // 途中でパイプが閉じられても落ちないように、書き込みの失敗は無視する
+    // Ignore write errors, so that a pipe that closes early does not end in a crash
     let _ = std::io::stdout().write_all(report.render(&o.format, o.skipped).as_bytes());
     if o.format == "github"
         && let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY")

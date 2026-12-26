@@ -1,6 +1,6 @@
-// CloudFormation と Terraform のスキーマから、属性の対応表 mapping/auto.json を作る。
-// 名前を単語に分け、順に ぴったり → 単語の組 → 型の名前を除く → 意味の薄い語を除く の順で合わせる。
-// 1 つに決まらないものは合わせない。足りない分は mapping/overrides.yaml に手で書く。
+// Builds the attribute mapping mapping/auto.json from the CloudFormation and Terraform schemas.
+// Splits names into words, then matches in this order: exact, same set of words, without the type name, without filler words.
+// Whatever is ambiguous stays unmatched. What is missing is written by hand in mapping/overrides.yaml.
 const fs = require('fs');
 const { rules, terraform, servicePrefixes, cloudformation, mapping } = require('./inputs.js');
 const cfn = cloudformation();
@@ -66,7 +66,7 @@ const DROP = new Set([
   'enabled',
   'type',
 ]);
-// サービスごとの、Terraform の型の接頭辞
+// Prefixes of the Terraform types, per service
 const svc = [];
 for (const m of nd.matchAll(/^service "([^"]+)" \{([\s\S]*?)^\}/gm)) {
   const b = m[2];
@@ -90,7 +90,7 @@ for (const m of nd.matchAll(/^service "([^"]+)" \{([\s\S]*?)^\}/gm)) {
   svc.push({ n: m[1], keys, re: new RegExp('^(?:' + (act || cor || 'zzz') + ')'), cor });
 }
 const tfTypes = Object.keys(tf);
-// 葉の一覧。p は道、k は値の種類。JSON の文字列に対応しうる枝は「whole:」として枝ごとも出す
+// The list of leaves. p is the path, k the kind of value. A branch that may match a JSON string is also listed whole, as "whole:"
 function cleaves(props, pre = [], d = 0) {
   const o = [];
   if (d > 7) return o;
@@ -208,7 +208,7 @@ function match(cl, tl, rt) {
     if (['list', 'set', 'map'].includes(t.k)) return c.k === t.k;
     return lv(c.p) === lv(t.p);
   };
-  // framework の block は max_items が出ないため、段数が合わないときは 1 個限定の list とみなす
+  // Framework blocks have no max_items, so when the depth does not match they are taken as a list of one
   const relax = (c, t) => {
     const d = lv(t.p) - lv(c.p);
     if (d <= 0) return null;
@@ -326,7 +326,7 @@ for (const ct in types) {
     fn: o.fn,
   };
 }
-// 差分が読めるように、対応 1 つを 1 行にする
+// One mapping per line, to keep diffs readable
 const lines = Object.entries(map).map(([ct, { pairs, ...m }]) => {
   const body = pairs.map((p) => `   ${JSON.stringify(p)}`).join(',\n');
   return ` ${JSON.stringify(ct)}: ${JSON.stringify(m).slice(0, -1)},"pairs":[\n${body}\n ]}`;

@@ -1,6 +1,6 @@
-// どのルールが Terraform でも使えるかを決め、mapping/usable.txt に書く。
-// fail / pass テンプレートを Terraform の形にして戻し（対応表の往復）、元のルールに通す。
-// fail で鳴り、pass で黙るものだけを使う。
+// Decides which rules also work on Terraform, and writes them to mapping/usable.txt.
+// Turns the fail / pass templates into Terraform and back (a round trip through the mapping), then runs the original rule.
+// Only rules that fire on fail and stay silent on pass are used.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

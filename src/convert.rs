@@ -1,4 +1,4 @@
-//! 対応表にしたがって、Terraform の値を CloudFormation の形に直す
+//! Turns Terraform values into the shape of CloudFormation, following the mapping
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
@@ -184,7 +184,7 @@ fn has(v: &Value, k: &str) -> bool {
     v.get(k).is_some_and(|x| !empty(x))
 }
 
-/// 1対1で書けない形
+/// Shapes that cannot be written one to one
 fn special(name: &str, v: &Value, p: &mut Value) {
     let ks = |h: Option<&Value>, r: Option<&Value>| -> Value {
         Value::Array(
@@ -380,7 +380,7 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
             );
         }
     }
-    // 中身が空のブロックも「書かれている」ことは残す
+    // An empty block still counts as written
     for (cs, ts, p) in &pairs {
         if cs.len() < 2
             || ts.len() < 2
@@ -449,7 +449,7 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
 mod tests {
     use super::*;
 
-    /// scripts/parity.js が書き出した例で、JavaScript 側の変換と結果が同じこと
+    /// On the examples from scripts/parity.js, the result is the same as that of the JavaScript conversion
     #[test]
     #[ignore = "needs .cache/parity.json from scripts/parity.js"]
     fn parity() {

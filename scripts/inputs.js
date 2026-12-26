@@ -1,7 +1,7 @@
-// スクリプトが読む外の材料。大きいのでリポジトリには入れず、.cache/ に置く。
-//   .cache/aws-schema.json   terraform providers schema -json の出力
-//   .cache/names_data.hcl    terraform-provider-aws の names/data/names_data.hcl
-//   ../aws-preflight-rules   共通ルールのチェックアウト（RULES で変えられる）。先に npm run bundle しておく
+// Outside material that the scripts read. Too large for the repository, so it goes in .cache/.
+//   .cache/aws-schema.json   the output of terraform providers schema -json
+//   .cache/names_data.hcl    names/data/names_data.hcl of terraform-provider-aws
+//   ../aws-preflight-rules   a checkout of the shared rules (RULES changes the path). Run npm run bundle there first
 const fs = require('fs');
 const path = require('path');
 
@@ -15,18 +15,18 @@ const lazy = (f) => {
   return () => (v ??= f());
 };
 
-/** 共通ルールの束 */
+/** The bundle of shared rules */
 const rules = lazy(() => json(path.join(RULES, 'dist', 'rules.json')));
-/** ルール 1 つのフォルダ */
+/** The folder of one rule */
 const ruleDir = (r) => path.join(RULES, 'rules', r.service, r.id);
-/** provider のスキーマ：リソースの型 → スキーマ */
+/** The provider schema: resource type -> schema */
 const terraform = lazy(() => {
   const s = Object.entries(json(cache('aws-schema.json')).provider_schemas);
   return s.find(([k]) => k.endsWith('hashicorp/aws'))[1].resource_schemas;
 });
 const servicePrefixes = () => fs.readFileSync(cache('names_data.hcl'), 'utf8');
 
-/** CloudFormation のスキーマ：型 → { props }。k は値の種類 */
+/** The CloudFormation schema: type -> { props }. k is the kind of value */
 const cloudformation = lazy(() => {
   const db = require('@aws-cdk/aws-service-spec').loadAwsServiceSpecSync();
   const type = (t, seen) => {

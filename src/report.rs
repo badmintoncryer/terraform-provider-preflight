@@ -1,11 +1,11 @@
-//! 指摘と、その表示
+//! Findings, and how they are shown
 use crate::data::data;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fmt::Write};
 
 pub struct Finding {
     pub error: bool,
-    /// 対応表に無い設定がある、などで言い切れないために警告へ下げたもの
+    /// Lowered to a warning because it is not certain, for example when a setting is not in the mapping
     pub unsure: bool,
     pub rule: String,
     pub address: String,
@@ -36,17 +36,17 @@ pub struct Report {
     pub findings: Vec<Finding>,
     pub resources: usize,
     pub checked: usize,
-    /// 関係はあるが、まだ Terraform では確かめられないルール
+    /// Rules that are relevant but cannot be checked on Terraform yet
     pub unchecked: Vec<String>,
-    /// ルールが 1 つも無いリソースの型
+    /// Resource types without any rule
     pub no_rules: BTreeSet<String>,
-    /// apply まで値が決まらず、中を見られなかった設定
+    /// Settings that are not known until apply and could not be looked into
     pub opaque: Vec<(String, Vec<String>)>,
     /// Findings skipped by a comment in the configuration
     pub ignored: usize,
 }
 
-/// 単語の間で折り返す
+/// Wraps between words
 fn fold(s: &str, width: usize) -> String {
     let mut out = String::new();
     for line in s.lines() {
@@ -80,7 +80,7 @@ impl Report {
     pub fn render(&self, format: &str, list_unchecked: bool) -> String {
         match format {
             "json" => format!("{:#}\n", self.json()),
-            // 注釈は 1 ステップに種類ごと 10 個までしか出ないので、ログには全部を文でも残す
+            // Only 10 annotations of each kind are shown per step, so the log has everything as text
             "github" => self.github() + &self.text(list_unchecked),
             _ => self.text(list_unchecked),
         }
@@ -117,7 +117,7 @@ impl Report {
         })
     }
 
-    /// GitHub Actions の注釈。PR の該当行に出る
+    /// GitHub Actions annotations, shown at the lines in the pull request
     fn github(&self) -> String {
         let esc = |s: &str| {
             s.replace('%', "%25")
@@ -126,7 +126,7 @@ impl Report {
         };
         let mut o = String::new();
         for f in &self.findings {
-            // GitHub は注釈の長い行を折り返さず、右が切れる
+            // GitHub does not wrap long lines in annotations, it cuts them off
             let text = esc(&fold(
                 &format!(
                     "{}{}: {}\nfix: {}",
@@ -149,7 +149,7 @@ impl Report {
         o
     }
 
-    /// GitHub Actions の実行結果のページに出すまとめ
+    /// The summary on the page of a GitHub Actions run
     pub fn markdown(&self) -> String {
         let cell = |s: &str| s.replace('|', "\\|").replace('\n', "<br>");
         let mut o = format!(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# action.yml の中身。リリースから実行ファイルを取り、注釈を出す形で動かす。
+# What action.yml runs: gets the binary from the release and runs it so that it writes annotations.
 set -euo pipefail
 
 case "$RUNNER_OS-$RUNNER_ARCH" in
@@ -12,13 +12,13 @@ case "$RUNNER_OS-$RUNNER_ARCH" in
 esac
 
 version="${IN_VERSION#v}"
-# uses: ...@v1.2.3 と書かれていれば、その版を使う
+# With uses: ...@v1.2.3, use that version
 if [ -z "$version" ] && [[ "$ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then version="${ACTION_REF#v}"; fi
 
 dir="$(mktemp -d "$RUNNER_TEMP/tf-preflight.XXXXXX")"
 file="tf-preflight-$target.tar.gz"
 if [ -n "${TF_PREFLIGHT_DIST:-}" ]; then
-  # リリース前の確かめ用：手元で作ったものを使う
+  # For testing before a release: use a binary that was built locally
   cp "$TF_PREFLIGHT_DIST/$file" "$TF_PREFLIGHT_DIST/SHA256SUMS" "$dir"
 else
   gh release download ${version:+"v$version"} --repo "$ACTION_REPO" --dir "$dir" --pattern "$file" --pattern SHA256SUMS
