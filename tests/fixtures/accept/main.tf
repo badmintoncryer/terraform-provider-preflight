@@ -54,7 +54,7 @@ resource "aws_batch_job_definition" "memory" {
   })
 }
 resource "aws_ecs_task_definition" "secret" {
-  family = "example-secret"
+  family             = "example-secret"
   execution_role_arn = aws_iam_role.r.arn
   container_definitions = jsonencode([{
     name    = "a", image = "busybox", memory = 128
@@ -88,9 +88,9 @@ resource "aws_lb_target_group" "timeout" {
   }
 }
 resource "aws_cloudwatch_event_target" "role" {
-  rule = aws_cloudwatch_event_rule.e.name
+  rule     = aws_cloudwatch_event_rule.e.name
   role_arn = aws_iam_role.r.arn
-  arn  = "arn:aws:states:us-east-1:${var.account}:stateMachine:x"
+  arn      = "arn:aws:states:us-east-1:${var.account}:stateMachine:x"
 }
 resource "aws_iam_role_policy" "size" {
   role = aws_iam_role.r.name

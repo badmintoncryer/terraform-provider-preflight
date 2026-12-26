@@ -444,3 +444,30 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
         unk,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// scripts/parity.js が書き出した例で、JavaScript 側の変換と結果が同じこと
+    #[test]
+    #[ignore = "needs .cache/parity.json from scripts/parity.js"]
+    fn parity() {
+        let text = std::fs::read_to_string(".cache/parity.json").unwrap();
+        let cases: Vec<Value> = serde_json::from_str(&text).unwrap();
+        let mut bad = std::collections::BTreeMap::new();
+        for c in &cases {
+            let ty = c["type"].as_str().unwrap();
+            let got = to_cfn(&crate::data::data().map[ty], &c["values"]).props;
+            if got != c["props"] {
+                bad.entry(ty)
+                    .or_insert_with(|| (0, format!("{}\n rs {got}\n js {}", c["rule"], c["props"])))
+                    .0 += 1;
+            }
+        }
+        for (ty, (n, first)) in &bad {
+            println!("{ty} x{n}: {first}");
+        }
+        assert!(bad.is_empty(), "{} types differ", bad.len());
+    }
+}

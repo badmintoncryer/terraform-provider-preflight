@@ -110,8 +110,8 @@ resource "aws_cloudwatch_log_metric_filter" "bracket" {
   }
 }
 resource "aws_apigatewayv2_route" "key" {
-  api_id    = aws_apigatewayv2_api.h.id
-  route_key = "GET /x"
+  api_id           = aws_apigatewayv2_api.h.id
+  route_key        = "GET /x"
   api_key_required = true
 }
 resource "aws_apigatewayv2_authorizer" "issuer" {

@@ -66,6 +66,8 @@ impl Resolver<'_> {
             {
                 Some((t, None)) => json!({"Ref": id(t)}),
                 Some((t, Some(a))) if a == "id" => json!({"Ref": id(t)}),
+                // ルールは CloudFormation の属性名（Arn）で見る
+                Some((t, Some(a))) if a == "arn" => json!({"Fn::GetAtt": [id(t), "Arn"]}),
                 Some((t, Some(a))) => json!({"Fn::GetAtt": [id(t), a]}),
                 None => unknown(),
             },

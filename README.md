@@ -20,7 +20,7 @@ tfplan-preflight knows about 2,900 such constraints and checks them right after 
 - **Nothing to set up.** One binary. No rules to write, no plugin, no account, no extra AWS permissions.
 - **Points at your code.** Findings name the Terraform attribute, the file and the line, also through modules, `for_each` and `dynamic`.
 - **Backed by real deployments.** Rules come from [aws-preflight-rules](https://github.com/badmintoncryer/aws-preflight-rules),
-  shared with [cdk-preflight](https://github.com/badmintoncryer/cdk-preflight). Most carry the error AWS returned when we deployed the failing case.
+  shared with [cdk-preflight](https://github.com/badmintoncryer/cdk-preflight). Nearly all carry the error AWS returned when the failing case was deployed.
 - **Stays out of the provider's way.** Checks that your version of the AWS provider already does are skipped.
 
 > **Status: private prototype.** Not released yet.
@@ -92,6 +92,7 @@ To take in new rules or a new provider version, check out aws-preflight-rules ne
 $ npm ci
 $ mkdir -p .cache                   # see scripts/inputs.js for the two files that go here
 $ npm run map && npm run gate       # which rules work on Terraform
+$ node scripts/parity.js && cargo test parity -- --ignored   # the scripts and the tool convert alike
 $ npm run provider -- <dir>         # which of them the provider already does; <dir> is an initialized configuration
 $ npm run data && cargo test
 ```

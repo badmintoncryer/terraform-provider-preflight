@@ -1928,6 +1928,7 @@ pf-iam-policy-statement-resource-required
 pf-iam-policy-statement-unknown-field
 pf-iam-policy-unknown-toplevel-field
 pf-iam-policy-version
+pf-iam-role-inline-policies-total-size
 pf-iam-slr-service-name-format
 pf-iam-trust-policy-action-sts-only
 pf-iam-trust-policy-aws-principal-format
@@ -2740,12 +2741,14 @@ pf-sns-topic-fifo-throughput-scope
 pf-sns-topic-name-format
 pf-sns-topic-policy-statement-effect
 pf-sns-topic-policy-statement-sid-unique
+pf-sns-topic-policy-topics
 pf-sqs-aws-managed-key-delivery
 pf-sqs-dlq-same-type
 pf-sqs-fifo-name-suffix
 pf-sqs-fifo-only-attributes
 pf-sqs-high-throughput-pairing
 pf-sqs-queue-name-format
+pf-sqs-queue-policy-queues
 pf-sqs-redrive-allow-policy
 pf-sqs-redrive-arn-region
 pf-sqs-redrive-policy

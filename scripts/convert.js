@@ -42,6 +42,10 @@ function set(o, ss, idx, val) {
     if (s.l || s.one) {
       c[s.n] = c[s.n] || [];
       const j = s.one ? 0 : idx[k++];
+      if (last) {
+        c[s.n][j] = val;
+        return;
+      }
       c[s.n][j] = c[s.n][j] || {};
       c = c[s.n][j];
     } else {

@@ -54,6 +54,11 @@ fn accept() {
 fn module() {
     snapshot("module", 1);
 }
+/// まだ作っていないリソースへの参照。値が無くても、何を指しているかで分かるもの
+#[test]
+fn references() {
+    snapshot("references", 1);
+}
 #[test]
 fn dynamic_block() {
     snapshot("dynamic", 1);
