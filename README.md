@@ -25,6 +25,12 @@ tfplan-preflight knows about 2,900 such constraints and checks them right after 
 
 > **Status: private prototype.** Not released yet.
 
+## Install
+
+Download the archive for your platform from [Releases](https://github.com/badmintoncryer/tfplan-preflight/releases) and put
+`tfplan-preflight` on your `PATH`. There are builds for Linux and macOS (x86_64, arm64) and Windows (x86_64). It needs `terraform` 1.0
+or later on the `PATH`, and nothing else.
+
 ## Use
 
 Run it where you would run `terraform plan`. Everything after `--` goes to `terraform plan`.
@@ -33,11 +39,25 @@ Run it where you would run `terraform plan`. Everything after `--` goes to `terr
 $ tfplan-preflight
 $ tfplan-preflight -- -var-file=prod.tfvars -out=prod.tfplan
 $ tfplan-preflight --plan prod.tfplan          # check a plan you already have
-$ tfplan-preflight --format github             # annotations on the changed lines in a pull request
+$ tfplan-preflight --format json               # for other tools
 ```
 
 The exit code is 0 when nothing is wrong, 1 when there are errors, and 2 when the check could not run.
 Without `-out`, the plan is kept in `.terraform/tfplan-preflight.tfplan`, so the `terraform apply` command that Terraform prints works as is.
+
+## GitHub Actions
+
+Findings show up as annotations on the lines of the pull request, and as a table on the run's summary page.
+
+```yaml
+- uses: hashicorp/setup-terraform@v3
+- run: terraform init
+- uses: badmintoncryer/tfplan-preflight@v0.1.0
+```
+
+It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
+`plan: tfplan` and no plan is run. The other inputs are `working-directory`, `plan-args`, `exclude`, `enforce` and `version`;
+see [action.yml](action.yml). The tag you pin is the version that runs.
 
 ## Settings
 
@@ -74,6 +94,7 @@ mapping/usable.txt       rules that survive the round trip through the mapping (
 mapping/exceptions.yaml  corrections to that list, with reasons
 mapping/provider.json    rules the AWS provider enforces itself, and since which version (generated)
 scripts/                 what generates them
+action.yml, action/      the GitHub Action
 ```
 
 ## Development

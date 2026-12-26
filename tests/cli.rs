@@ -71,15 +71,23 @@ fn json_format() {
     assert_eq!(v["errors"], 15);
     assert_eq!(v["findings"].as_array().unwrap().len(), 15);
 }
+/// 注釈、ログの文、実行結果のページのまとめ
 #[test]
 fn github_format() {
-    let o = run(&fixture("dynamic"), &["--format", "github"]);
+    let summary = Path::new(env!("CARGO_TARGET_TMPDIR")).join("summary.md");
+    let _ = fs::remove_file(&summary);
+    let o = Command::new(env!("CARGO_BIN_EXE_tfplan-preflight"))
+        .args(["-C", "tests/fixtures/dynamic", "--format", "github"])
+        .args(["--plan", "tests/fixtures/dynamic/plan.json"])
+        .env("GITHUB_STEP_SUMMARY", &summary)
+        .output()
+        .unwrap();
     let s = stdout(&o);
-    assert!(
-        s.starts_with("::error file=tests/fixtures/dynamic/main.tf,line="),
-        "{s}"
-    );
-    assert!(s.lines().all(|l| l.starts_with("::")), "{s}");
+    let at = "::error file=tests/fixtures/dynamic/main.tf,line=";
+    assert_eq!(s.lines().filter(|l| l.starts_with(at)).count(), 3, "{s}");
+    assert!(s.contains("3 errors, 0 warnings"), "{s}");
+    let md = fs::read_to_string(&summary).unwrap();
+    assert_eq!(md.lines().filter(|l| l.starts_with("| ❌")).count(), 3);
 }
 
 #[test]

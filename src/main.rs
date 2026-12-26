@@ -106,7 +106,14 @@ fn show(dir: &Path, file: &Path) -> Result<Vec<u8>> {
             String::from_utf8_lossy(&r.stderr)
         );
     }
-    Ok(r.stdout)
+    // GitHub の hashicorp/setup-terraform は、間に入って出力の前に行を足すことがある
+    let start = r
+        .stdout
+        .split_inclusive(|c| *c == b'\n')
+        .take_while(|line| line.first() != Some(&b'{'))
+        .map(<[u8]>::len)
+        .sum::<usize>();
+    Ok(r.stdout[start..].to_vec())
 }
 
 /// plan を実行し、保存先を返す。利用者が -out を渡したときはそのファイルを使う。
@@ -132,8 +139,8 @@ fn run_plan(o: &Options) -> Result<PathBuf> {
             f
         }
     };
-    // 標準出力に指摘だけを出す形式では、plan の表示を捨てる
-    if o.format != "text" {
+    // 標準出力を機械が読む形式では、plan の表示を捨てる
+    if o.format == "json" {
         c.stdout(Stdio::null());
     }
     let s = c
@@ -220,6 +227,16 @@ fn run() -> Result<bool> {
     let report = check::check(&plan, &o.dir, &o.exclude, o.warn)?;
     // 途中でパイプが閉じられても落ちないように、書き込みの失敗は無視する
     let _ = std::io::stdout().write_all(report.render(&o.format, o.skipped).as_bytes());
+    if o.format == "github"
+        && let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY")
+    {
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .context("GITHUB_STEP_SUMMARY")?;
+        f.write_all(report.markdown().as_bytes())?;
+    }
     Ok(report.errors() == 0)
 }
 

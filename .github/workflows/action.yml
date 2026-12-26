@@ -1,0 +1,31 @@
+# リリースした実行ファイルを、この action.yml から利用者と同じ形で使ってみる
+name: action
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v3
+      - run: for d in reject accept; do terraform -chdir=tests/fixtures/$d init -input=false > /dev/null; done
+      - id: reject
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: tests/fixtures/reject
+      - uses: ./
+        with:
+          working-directory: tests/fixtures/accept
+          plan-args: -lock=false -var region=us-west-2
+      - uses: ./
+        with:
+          working-directory: tests/fixtures/reject
+          enforce: 'false'
+          exclude: tf-s3-object-tag-limit
+      - run: '[ "${{ steps.reject.outcome }}" = failure ]'

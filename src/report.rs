@@ -44,7 +44,8 @@ impl Report {
     pub fn render(&self, format: &str, list_unchecked: bool) -> String {
         match format {
             "json" => format!("{:#}\n", self.json()),
-            "github" => self.github(),
+            // 注釈は 1 ステップに種類ごと 10 個までしか出ないので、ログには全部を文でも残す
+            "github" => self.github() + &self.text(list_unchecked),
             _ => self.text(list_unchecked),
         }
     }
@@ -96,6 +97,46 @@ impl Report {
                 f.line,
                 f.rule
             );
+        }
+        o
+    }
+
+    /// GitHub Actions の実行結果のページに出すまとめ
+    pub fn markdown(&self) -> String {
+        let cell = |s: &str| s.replace('|', "\\|").replace('\n', "<br>");
+        let mut o = format!(
+            "### {}\n\n{} errors, {} warnings in {} resources ({} rules checked)\n",
+            crate::NAME,
+            self.errors(),
+            self.warnings(),
+            self.resources,
+            self.checked
+        );
+        if !self.findings.is_empty() {
+            o += "\n| | Where | What | Fix |\n|---|---|---|---|\n";
+        }
+        for f in &self.findings {
+            let mark = if f.error { "❌" } else { "⚠️" };
+            let rule = if f.url.is_empty() {
+                format!("`{}`", f.rule)
+            } else {
+                format!("[`{}`]({})", f.rule, f.url)
+            };
+            let _ = writeln!(
+                o,
+                "| {mark} | `{}`<br>{}:{} | {}<br>{rule} | {} |",
+                cell(&f.address),
+                f.file,
+                f.line,
+                cell(&f.message),
+                cell(&f.fix)
+            );
+        }
+        if !self.opaque.is_empty() {
+            o += "\nNot checked, unknown until apply:\n\n";
+            for (address, attributes) in &self.opaque {
+                let _ = writeln!(o, "- `{address}` {}", attributes.join(", "));
+            }
         }
         o
     }

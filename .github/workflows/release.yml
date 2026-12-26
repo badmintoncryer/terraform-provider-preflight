@@ -1,0 +1,69 @@
+# 実行ファイルを作り、GitHub のリリースに置く。Cargo.toml の version と同じ v<版> のタグで動く。
+# 手で動かすと、リリースは作らずに実行ファイルだけを作る。
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, targets: aarch64-unknown-linux-musl }
+          - { os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin }
+          - { os: windows-latest, targets: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - name: version matches the tag
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup update stable --no-self-update && rustup default stable && rustup target add ${{ matrix.targets }}
+      # どの Linux でも動くように、C のライブラリごと 1 つのファイルにする
+      - run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+        if: runner.os == 'Linux'
+      - uses: Swatinem/rust-cache@v2
+      - name: build
+        run: |
+          mkdir dist
+          for t in ${{ matrix.targets }}; do
+            cargo build --release --locked --target "$t"
+            exe=tfplan-preflight; [ "$RUNNER_OS" = Windows ] && exe=tfplan-preflight.exe
+            bin="target/$t/release/$exe"
+            # 作ったファイルそのもので、落ちる例と通る例を確かめる
+            code=0; "$bin" -C tests/fixtures/reject --plan tests/fixtures/reject/plan.json > /dev/null || code=$?
+            [ "$code" = 1 ]
+            "$bin" -C tests/fixtures/accept --plan tests/fixtures/accept/plan.json
+            tar -czf "dist/tfplan-preflight-$t.tar.gz" -C "target/$t/release" "$exe" -C "$PWD" LICENSE README.md
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os }}
+          path: dist
+          retention-days: 7
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - run: |
+          cd dist
+          sha256sum *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes *.tar.gz SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
