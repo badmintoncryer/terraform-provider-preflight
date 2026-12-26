@@ -1,4 +1,4 @@
-name: tfplan-preflight
+name: tf-preflight
 description: Run terraform plan and annotate the pull request with settings that AWS would reject at apply.
 branding: { icon: check-circle, color: purple }
 inputs:

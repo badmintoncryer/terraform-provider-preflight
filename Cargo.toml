@@ -1,14 +1,18 @@
 [package]
-# 名前はここ1か所で変わる。コマンド名、設定ファイル名、表示はすべてこの値から作る
-name = "tfplan-preflight"
+# 設定ファイル名と表示はこの値から作る。打つコマンドの名前は下の [[bin]]
+name = "tf-preflight"
 version = "0.1.0"
 edition = "2024"
 description = "Catch Terraform AWS configurations that pass plan but fail at apply"
 license = "Apache-2.0"
-repository = "https://github.com/badmintoncryer/tfplan-preflight"
+repository = "https://github.com/badmintoncryer/tf-preflight"
 include = ["/src", "/data", "/README.md", "/LICENSE"]
 # 公開の準備ができるまで、うっかり cargo publish しないように止めておく
 publish = false
+
+[[bin]]
+name = "tfpf"
+path = "src/main.rs"
 
 [dependencies]
 cloudformation-validate = "=1.18.0"

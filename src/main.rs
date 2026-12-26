@@ -13,6 +13,8 @@ use std::{
 };
 
 pub const NAME: &str = env!("CARGO_PKG_NAME");
+/// 打つコマンド
+const BIN: &str = env!("CARGO_BIN_NAME");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Default)]
@@ -37,7 +39,7 @@ fn help() -> String {
 
 Runs terraform plan and stops on settings that AWS would reject during apply.
 
-Usage: {NAME} [options] [-- terraform plan arguments]
+Usage: {BIN} [options] [-- terraform plan arguments]
 
   --plan <file>        check a saved plan (or terraform show -json output) instead of running plan
   --exclude <id,...>   rule ids to skip
@@ -188,7 +190,7 @@ fn parse_args() -> Result<Option<Options>> {
                 o.plan_args = args.collect();
                 break;
             }
-            _ => bail!("unknown option {x} (see {NAME} --help)"),
+            _ => bail!("unknown option {x} (see {BIN} --help)"),
         }
     }
     Ok(Some(o))

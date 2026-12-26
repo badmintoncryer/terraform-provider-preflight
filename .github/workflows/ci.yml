@@ -40,7 +40,7 @@ jobs:
       - name: end to end
         run: |
           cargo build --release --locked
-          bin="$PWD/target/release/tfplan-preflight"
+          bin="$PWD/target/release/tfpf"
           for want in reject:1 accept:0; do
             cd "tests/fixtures/${want%:*}"
             rm .terraform.lock.hcl # Linux のハッシュしか入っていない

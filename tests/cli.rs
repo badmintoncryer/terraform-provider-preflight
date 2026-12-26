@@ -10,7 +10,7 @@ fn fixture(name: &str) -> PathBuf {
     Path::new("tests/fixtures").join(name)
 }
 fn run(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_tfplan-preflight"))
+    Command::new(env!("CARGO_BIN_EXE_tfpf"))
         .arg("-C")
         .arg(dir)
         .arg("--plan")
@@ -76,7 +76,7 @@ fn json_format() {
 fn github_format() {
     let summary = Path::new(env!("CARGO_TARGET_TMPDIR")).join("summary.md");
     let _ = fs::remove_file(&summary);
-    let o = Command::new(env!("CARGO_BIN_EXE_tfplan-preflight"))
+    let o = Command::new(env!("CARGO_BIN_EXE_tfpf"))
         .args(["-C", "tests/fixtures/dynamic", "--format", "github"])
         .args(["--plan", "tests/fixtures/dynamic/plan.json"])
         .env("GITHUB_STEP_SUMMARY", &summary)
@@ -114,7 +114,7 @@ fn with_config(case: &str, config: &str) -> Output {
     for f in ["main.tf", ".terraform.lock.hcl"] {
         fs::copy(fixture("reject").join(f), dir.join(f)).unwrap();
     }
-    fs::write(dir.join(".tfplan-preflight.hcl"), config).unwrap();
+    fs::write(dir.join(".tf-preflight.hcl"), config).unwrap();
     run(&dir, &[])
 }
 #[test]

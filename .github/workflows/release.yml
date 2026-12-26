@@ -36,14 +36,14 @@ jobs:
           mkdir dist
           for t in ${{ matrix.targets }}; do
             cargo build --release --locked --target "$t"
-            exe=tfplan-preflight; [ "$RUNNER_OS" = Windows ] && exe=tfplan-preflight.exe
+            exe=tfpf; [ "$RUNNER_OS" = Windows ] && exe=tfpf.exe
             bin="target/$t/release/$exe"
             # 作ったファイルそのもので、落ちる例と通る例を確かめる
             code=0; "$bin" -C tests/fixtures/reject --plan tests/fixtures/reject/plan.json > /dev/null || code=$?
             [ "$code" = 1 ]
             "$bin" -C tests/fixtures/accept --plan tests/fixtures/accept/plan.json
             node scripts/licenses.js "$t" THIRD-PARTY-LICENSES.txt
-            tar -czf "dist/tfplan-preflight-$t.tar.gz" -C "target/$t/release" "$exe" -C "$PWD" LICENSE README.md THIRD-PARTY-LICENSES.txt
+            tar -czf "dist/tf-preflight-$t.tar.gz" -C "target/$t/release" "$exe" -C "$PWD" LICENSE README.md THIRD-PARTY-LICENSES.txt
           done
       - uses: actions/upload-artifact@v7
         with:

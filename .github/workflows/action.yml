@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 20
     env:
       AWS_EC2_METADATA_DISABLED: 'true'
-      TFPLAN_PREFLIGHT_DIST: ${{ github.workspace }}/dist
+      TF_PREFLIGHT_DIST: ${{ github.workspace }}/dist
     steps:
       - uses: actions/checkout@v6
       - run: rustup update stable --no-self-update && rustup default stable && rustup target add x86_64-unknown-linux-musl
@@ -24,7 +24,7 @@ jobs:
       - run: |
           cargo build --release --locked --target x86_64-unknown-linux-musl
           mkdir dist && cd dist
-          tar -czf tfplan-preflight-x86_64-unknown-linux-musl.tar.gz -C ../target/x86_64-unknown-linux-musl/release tfplan-preflight
+          tar -czf tf-preflight-x86_64-unknown-linux-musl.tar.gz -C ../target/x86_64-unknown-linux-musl/release tfpf
           sha256sum *.tar.gz > SHA256SUMS
       - uses: hashicorp/setup-terraform@v3
       - run: for d in reject accept dynamic; do terraform -chdir=tests/fixtures/$d init -input=false > /dev/null; done

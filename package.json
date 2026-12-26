@@ -1,5 +1,5 @@
 {
-  "name": "tfplan-preflight-scripts",
+  "name": "tf-preflight-scripts",
   "private": true,
   "description": "Maintainer scripts that build the mapping and the embedded data. The tool itself is the Rust crate.",
   "license": "Apache-2.0",

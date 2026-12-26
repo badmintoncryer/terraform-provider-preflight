@@ -26,6 +26,6 @@ for (const p of packages.filter((p) => used.has(`${p.name} v${p.version}`) && !o
 const line = '='.repeat(78);
 const parts = [...texts].map(([text, names]) => `${line}\n${[...new Set(names)].sort().join('\n')}\n${line}\n\n${text}\n`);
 if (missing.length) parts.push(`${line}\nThese ship no license file; the license is the one they declare:\n${missing.sort().join('\n')}\n${line}\n`);
-fs.writeFileSync(out, `tfplan-preflight includes the following third-party software.\n\n${parts.join('\n')}`);
+fs.writeFileSync(out, `tf-preflight includes the following third-party software.\n\n${parts.join('\n')}`);
 console.log(`${used.size - own.length} crates, ${texts.size} license texts, ${missing.length} without a license file`);
 missing.forEach((m) => console.log('  ' + m));
