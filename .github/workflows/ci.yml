@@ -36,6 +36,10 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
+      - name: as a provider
+        run: |
+          cargo build --release --locked
+          tests/provider.sh target/release/tfpf
       # 本物の terraform plan を通して、終わりまで動くことを確かめる
       - name: end to end
         run: |

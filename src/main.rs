@@ -3,6 +3,7 @@ mod convert;
 mod data;
 mod hcl;
 mod plan;
+mod provider;
 mod report;
 use anyhow::{Context, Result, bail};
 use std::{
@@ -91,12 +92,12 @@ fn terraform() -> Command {
 }
 
 /// 保存した plan を JSON にする。すでに JSON ならそのまま読む
-fn show(dir: &Path, file: &Path) -> Result<Vec<u8>> {
+fn show(mut terraform: Command, dir: &Path, file: &Path) -> Result<Vec<u8>> {
     let raw = std::fs::read(file).with_context(|| file.display().to_string())?;
     if raw.first() == Some(&b'{') {
         return Ok(raw);
     }
-    let r = terraform()
+    let r = terraform
         .args(["show", "-json"])
         .arg(std::path::absolute(file)?)
         .current_dir(dir)
@@ -116,6 +117,10 @@ fn show(dir: &Path, file: &Path) -> Result<Vec<u8>> {
         .map(<[u8]>::len)
         .sum::<usize>();
     Ok(r.stdout[start..].to_vec())
+}
+
+pub fn terraform_json(terraform: Command, dir: &Path, file: &Path) -> Result<serde_json::Value> {
+    serde_json::from_slice(&show(terraform, dir, file)?).context("the plan is not readable")
 }
 
 /// plan を実行し、保存先を返す。利用者が -out を渡したときはそのファイルを使う。
@@ -224,8 +229,7 @@ fn run() -> Result<bool> {
         Some(p) => p.clone(),
         None => run_plan(&o)?,
     };
-    let plan: serde_json::Value =
-        serde_json::from_slice(&show(&o.dir, &file)?).context("the plan is not readable")?;
+    let plan = terraform_json(terraform(), &o.dir, &file)?;
     let report = check::check(&plan, &o.dir, &o.exclude, o.warn)?;
     // 途中でパイプが閉じられても落ちないように、書き込みの失敗は無視する
     let _ = std::io::stdout().write_all(report.render(&o.format, o.skipped).as_bytes());
@@ -243,6 +247,15 @@ fn run() -> Result<bool> {
 }
 
 fn main() -> ExitCode {
+    if provider::requested() {
+        return match provider::serve() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{NAME}: {e:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match run() {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),

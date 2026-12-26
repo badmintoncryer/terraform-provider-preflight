@@ -98,9 +98,9 @@ impl Resolver<'_> {
         ex: Option<&Value>,
         body: Option<&Body>,
         at: (&str, &BTreeSet<String>),
-        module: &str,
-        me: &Option<String>,
+        here: (&str, &Option<String>),
     ) -> Value {
+        let (module, me) = here;
         let mut o = Map::new();
         let keys: BTreeSet<&String> = after
             .as_object()
@@ -165,8 +165,7 @@ impl Resolver<'_> {
                                     ne,
                                     nb,
                                     (&format!("{}{k}.", at.0), at.1),
-                                    module,
-                                    me,
+                                    here,
                                 )
                             } else {
                                 x.clone()
@@ -333,8 +332,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
             r.cfg.map(|c| &c["expressions"]),
             b,
             ("", d.computed.get(r.ty).unwrap_or(&none)),
-            &r.module,
-            &ix(r.rc),
+            (&r.module, &ix(r.rc)),
         );
         r.vague = cx.vague.take();
     }
