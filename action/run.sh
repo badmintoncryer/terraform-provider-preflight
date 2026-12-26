@@ -17,7 +17,12 @@ if [ -z "$version" ] && [[ "$ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then v
 
 dir="$(mktemp -d "$RUNNER_TEMP/tfplan-preflight.XXXXXX")"
 file="tfplan-preflight-$target.tar.gz"
-gh release download ${version:+"v$version"} --repo "$ACTION_REPO" --dir "$dir" --pattern "$file" --pattern SHA256SUMS
+if [ -n "${TFPLAN_PREFLIGHT_DIST:-}" ]; then
+  # リリース前の確かめ用：手元で作ったものを使う
+  cp "$TFPLAN_PREFLIGHT_DIST/$file" "$TFPLAN_PREFLIGHT_DIST/SHA256SUMS" "$dir"
+else
+  gh release download ${version:+"v$version"} --repo "$ACTION_REPO" --dir "$dir" --pattern "$file" --pattern SHA256SUMS
+fi
 (
   cd "$dir"
   grep " $file\$" SHA256SUMS > sum
