@@ -58,6 +58,7 @@ to the result. That adds 5 to 7 seconds. Things to know:
 - A variable that you type at the prompt cannot be passed on. You get a warning that nothing was checked. Use `-var`, a `.tfvars` file or `TF_VAR_...`.
 - With `-target`, Terraform leaves the check out, so nothing is checked.
 - Destroy plans are not checked.
+- On Windows with a local state file, nothing is checked yet: Terraform locks the file, so the second plan cannot read it. You get a warning.
 
 ## As a command
 
