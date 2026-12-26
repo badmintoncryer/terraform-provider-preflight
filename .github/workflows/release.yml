@@ -1,5 +1,5 @@
 # Builds the binaries and puts them in a GitHub release. Runs on a v<version> tag that matches the version in Cargo.toml.
-# When started by hand, it only builds the binaries and makes no release.
+# When started by hand, it only builds the files and makes no release.
 name: release
 on:
   push:
@@ -50,8 +50,31 @@ jobs:
           name: ${{ matrix.os }}
           path: dist
           retention-days: 7
-  release:
+  package:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: the Registry takes signed releases only
+        if: github.ref_type == 'tag' && env.GPG_PRIVATE_KEY == ''
+        run: echo "::error::The GPG_PRIVATE_KEY secret is not set" && exit 1
+      - run: |
+          (cd dist && sha256sum *.tar.gz > SHA256SUMS)
+          scripts/registry.sh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
+          retention-days: 7
+    env:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+  release:
+    needs: package
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -59,12 +82,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
+          name: release
           path: dist
-          merge-multiple: true
       - run: |
           cd dist
-          sha256sum *.tar.gz > SHA256SUMS
-          cat SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes *.tar.gz SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes ./*
         env:
           GH_TOKEN: ${{ github.token }}
