@@ -1,0 +1,10 @@
+# 往復テスト（scripts/gate.js）の判定を、手で上書きするもの。理由を必ず書く。
+
+# 往復テストは通るが、provider の動きが CloudFormation と違うので使わない
+off:
+  pf-secretsmanager-rotation-lambda: AWS が管理するシークレットでは rotation_lambda_arn が要らず、plan からは見分けられない
+  pf-appsync-fn-vtl-requires-function-version: provider が function_version を空のまま送るため、失敗するかを確かめていない
+
+# 往復テストでは確かめられないが、tests/fixtures/reject と accept で確かめ、AWS でも落ちた
+on:
+  pf-iam-inline-policy-size: inline_policy と aws_iam_role_policy の 2 通りがあり、往復すると片方に寄る

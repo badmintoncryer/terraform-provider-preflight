@@ -1,0 +1,119 @@
+//! 保存した plan を実行ファイルに渡し、表示を丸ごと見比べる。
+//! 表示を変えたときは UPDATE=1 cargo test で expected.txt を書き直し、差分を目で見る。
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new("tests/fixtures").join(name)
+}
+fn run(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_tfplan-preflight"))
+        .arg("-C")
+        .arg(dir)
+        .arg("--plan")
+        .arg(fixture(dir.file_name().unwrap().to_str().unwrap()).join("plan.json"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+fn stdout(o: &Output) -> String {
+    String::from_utf8(o.stdout.clone())
+        .unwrap()
+        .replace("\r\n", "\n")
+}
+fn stderr(o: &Output) -> String {
+    String::from_utf8(o.stderr.clone()).unwrap()
+}
+fn snapshot(name: &str, code: i32) {
+    let dir = fixture(name);
+    let o = run(&dir, &[]);
+    assert_eq!(o.status.code(), Some(code), "{}", stderr(&o));
+    let file = dir.join("expected.txt");
+    if std::env::var_os("UPDATE").is_some() {
+        fs::write(&file, stdout(&o)).unwrap();
+    }
+    let want = fs::read_to_string(&file).unwrap().replace("\r\n", "\n");
+    assert_eq!(stdout(&o), want);
+}
+
+/// AWS で実際に apply して、15 個とも落ちることを確かめた設定（2026-12-26）
+#[test]
+fn reject() {
+    snapshot("reject", 1);
+}
+/// reject と同じ 15 個を直したもの。15 個とも作れることを確かめた
+#[test]
+fn accept() {
+    snapshot("accept", 0);
+}
+/// モジュール、for_each、リソースごとのリージョン
+#[test]
+fn module() {
+    snapshot("module", 1);
+}
+#[test]
+fn dynamic_block() {
+    snapshot("dynamic", 1);
+}
+
+#[test]
+fn json_format() {
+    let o = run(&fixture("reject"), &["--format", "json"]);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["errors"], 15);
+    assert_eq!(v["findings"].as_array().unwrap().len(), 15);
+}
+#[test]
+fn github_format() {
+    let o = run(&fixture("dynamic"), &["--format", "github"]);
+    let s = stdout(&o);
+    assert!(
+        s.starts_with("::error file=tests/fixtures/dynamic/main.tf,line="),
+        "{s}"
+    );
+    assert!(s.lines().all(|l| l.starts_with("::")), "{s}");
+}
+
+#[test]
+fn warn_exits_zero() {
+    let o = run(&fixture("reject"), &["--warn"]);
+    assert_eq!(o.status.code(), Some(0));
+    assert!(stdout(&o).contains("0 errors, 15 warnings"));
+}
+#[test]
+fn exclude() {
+    let o = run(&fixture("reject"), &["--exclude", "tf-s3-object-tag-limit"]);
+    assert!(stdout(&o).contains("14 errors"));
+    let o = run(&fixture("reject"), &["--exclude", "pf-no-such-rule"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(stderr(&o).contains("pf-no-such-rule"));
+}
+
+/// 設定ファイルだけを書き換えた写しで試す
+fn with_config(case: &str, config: &str) -> Output {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(case)
+        .join("reject");
+    fs::create_dir_all(&dir).unwrap();
+    for f in ["main.tf", ".terraform.lock.hcl"] {
+        fs::copy(fixture("reject").join(f), dir.join(f)).unwrap();
+    }
+    fs::write(dir.join(".tfplan-preflight.hcl"), config).unwrap();
+    run(&dir, &[])
+}
+#[test]
+fn config_file() {
+    let o = with_config("exclude", "exclude = [\"tf-s3-object-tag-limit\"]\n");
+    assert!(stdout(&o).contains("14 errors"));
+    let o = with_config("enforce", "enforce = false\n");
+    assert_eq!(o.status.code(), Some(0));
+    let o = with_config("version", "required_version = \"0.0.1\"\n");
+    assert_eq!(o.status.code(), Some(2));
+    assert!(stderr(&o).contains("0.0.1"));
+    let o = with_config("typo", "excludes = []\n");
+    assert_eq!(o.status.code(), Some(2));
+    assert!(stderr(&o).contains("excludes"));
+}

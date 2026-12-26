@@ -1,0 +1,36 @@
+//! 実行ファイルに埋め込んだデータ（ルール、対応表、provider が止めるルールの記録）
+use serde_json::Value;
+use std::{collections::BTreeMap, sync::OnceLock};
+
+pub struct Data {
+    pub rules_version: String,
+    pub rules: Vec<Value>,
+    pub libs: Vec<(String, String)>,
+    pub map: BTreeMap<String, Value>,
+    pub provider: Value,
+}
+pub fn data() -> &'static Data {
+    static D: OnceLock<Data> = OnceLock::new();
+    D.get_or_init(|| {
+        let mut v: Value = serde_json::from_reader(std::io::BufReader::new(
+            flate2::read::GzDecoder::new(&include_bytes!("../data/data.json.gz")[..]),
+        ))
+        .expect("embedded data");
+        let arr = |x: Value| if let Value::Array(a) = x { a } else { vec![] };
+        Data {
+            rules_version: v["rulesVersion"].as_str().unwrap().into(),
+            rules: arr(v["rules"].take()),
+            libs: arr(v["libs"].take())
+                .into_iter()
+                .map(|l| (l[0].as_str().unwrap().into(), l[1].as_str().unwrap().into()))
+                .collect(),
+            map: v["map"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(k, x)| (k.clone(), x.clone()))
+                .collect(),
+            provider: v["provider"].take(),
+        }
+    })
+}

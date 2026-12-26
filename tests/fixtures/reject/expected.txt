@@ -1,0 +1,78 @@
+
+ERROR tests/fixtures/reject/main.tf:41  aws_acm_certificate.domain
+  domain_name is 85 characters; the certificate request fails with "The first domain name can be no longer than 64 characters."
+  fix: Use a domain_name of at most 64 characters and move the longer names to subject_alternative_names
+  rule: pf-acm-domain-name-cn-64-octets
+
+ERROR tests/fixtures/reject/main.tf:51  aws_batch_job_definition.memory
+  MEMORY 8192 MiB is not valid for VCPU 0.25; Batch rejects it with "Fargate resource requirements (0.25 vCPU, 8192 MiB) not valid."
+  fix: Pick a memory value from the tier's supported list
+  rule: pf-batch-fargate-cpu-memory
+
+ERROR tests/fixtures/reject/main.tf:56  aws_ecs_task_definition.secret
+  Container 'a' injects Secrets but the task definition sets no execution_role_arn; RegisterTaskDefinition fails with "When you are specifying container secrets, you must also specify a value for 'executionRoleArn'"
+  fix: Set execution_role_arn to a task execution role that can read the secret
+  rule: pf-ecs-secrets-without-execution-role
+
+ERROR tests/fixtures/reject/main.tf:69  aws_ecs_task_definition.ipc
+  ipc_mode 'host' is set on a FARGATE task definition; RegisterTaskDefinition fails with "Fargate compatible task definitions do not support ipcMode"
+  fix: Drop ipc_mode, or run the task on EC2
+  rule: pf-ecs-fargate-ipc-mode
+
+ERROR tests/fixtures/reject/main.tf:78  aws_ecs_task_definition.cpu
+  The containers reserve 1024 CPU units in total but the task definition allocates 256; RegisterTaskDefinition fails with "The sum of all container 'cpu' values cannot be greater than the task-level 'cpu' value"
+  fix: Lower the container Cpu values, or raise the task-level Cpu
+  rule: pf-ecs-fargate-container-cpu-over-task
+
+ERROR tests/fixtures/reject/main.tf:87  aws_lb_target_group.timeout
+  health_check.timeout 20 is not smaller than health_check.interval 10 ("Health check timeout '20' must be smaller than the interval '10'")
+  fix: Keep the timeout strictly below the interval
+  rule: pf-elbv2-hc-timeout-interval
+
+ERROR tests/fixtures/reject/main.tf:90  aws_cloudwatch_event_target.role
+  Target '<target>' is a states target, which EventBridge can only invoke by assuming a role; PutTargets fails with "role_arn is required for target arn:aws:states:us-east-1:123456789012:stateMachine:x"
+  fix: Set role_arn on the target to a role EventBridge can assume
+  rule: pf-events-target-role-required
+
+ERROR tests/fixtures/reject/main.tf:96  aws_iam_role_policy.size
+  policy is 17684 characters (JSON without whitespace) but the inline policy limit for AWS::IAM::Policy is 10240 (role: 10240, group: 5120, user: 2048)
+  fix: Collapse similar ARNs with a wildcard, or move statements into customer managed policies (AWS::IAM::ManagedPolicy; iam.ManagedPolicy in CDK, where iam.Policy and addToPolicy both write inline policies): each holds 6,144 characters, and a role takes 20 by default (25 max), a user 10 (20 max), a group 10. The inline limit cannot be raised, and minifying does not help because IAM does not count whitespace
+  rule: pf-iam-inline-policy-size
+
+ERROR tests/fixtures/reject/main.tf:105  aws_cloudwatch_log_metric_filter.bracket
+  The metric filter pattern starts with '[' but does not end with ']'; the service rejects it with "If a filter pattern starts with '[' it must end with ']'"
+  fix: Close the bracket: a space-delimited pattern is [field1, field2=value, ...]. To match a literal '[' in the log text, put the term in double quotes, such as "[ERROR]"
+  rule: pf-logs-filter-pattern-bracket
+
+ERROR tests/fixtures/reject/main.tf:115  aws_apigatewayv2_route.key
+  api_key_required is set on a route of an HTTP API; the route create fails with "api_key_required is not currently supported for HTTP APIs."
+  fix: Drop api_key_required (API keys exist for WebSocket APIs and REST APIs only)
+  rule: pf-apigwv2-http-route-no-api-key
+
+ERROR tests/fixtures/reject/main.tf:124  aws_apigatewayv2_authorizer.issuer
+  jwt_configuration.issuer 'http://example.com' is not an https URL; the authorizer create fails with "Invalid issuer: Issuer is not a valid URL for JWT Authorizer"
+  fix: Use the identity provider's https:// issuer URL
+  rule: pf-apigwv2-jwt-issuer-https
+
+ERROR tests/fixtures/reject/main.tf:132  aws_apigatewayv2_integration.timeout
+  timeout_milliseconds 60000 is outside 50-30000 for an HTTP API; the integration create fails with "Timeout should be between 50 ms and 30000 ms"
+  fix: Use an integration timeout between 50 and 30000 milliseconds
+  rule: pf-apigwv2-integration-timeout-range
+
+ERROR tests/fixtures/reject/main.tf:138  aws_sqs_queue.redrive
+  maxReceiveCount 5000 is outside 1..1000; CreateQueue fails with "Invalid value for maxReceiveCount: 5000, valid values are from 1 to 1000 both inclusive."
+  fix: Set both deadLetterTargetArn (Fn::GetAtt Queue.Arn) and maxReceiveCount between 1 and 1000
+  rule: pf-sqs-redrive-policy
+
+ERROR tests/fixtures/reject/main.tf:143  aws_ssm_maintenance_window_target.type
+  resource_type RESOURCE_GROUP needs a resource-groups:Name target; RegisterTargetWithMaintenanceWindow fails with "Targets must be specified in one of the following formats"
+  fix: Match Targets to resource_type: INSTANCE with Key InstanceIds (alone) or tag:<key> / tag-key; RESOURCE_GROUP with Key resource-groups:Name
+  rule: pf-ssm-maintenance-window-target
+
+ERROR tests/fixtures/reject/main.tf:152  aws_s3_object.tags
+  tags has 11 entries; S3 allows at most 10 tags on an object
+  fix: Keep at most 10 tags on the object
+  rule: tf-s3-object-tag-limit
+
+23 resources, 405 rules checked: 15 errors, 0 warnings
+88 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

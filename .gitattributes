@@ -1,0 +1,4 @@
+* text=auto eol=lf
+mapping/auto.json linguist-generated
+data/* binary
+tests/fixtures/*/plan.json linguist-generated

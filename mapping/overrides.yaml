@@ -1,0 +1,678 @@
+# 自動の対応付け（scripts/map.js）では決まらない所だけを、手で書く。
+# 左が CloudFormation、右が Terraform。[] は繰り返し、[0] は 1 個だけのブロック。
+#
+#   resource     対応する Terraform のリソース。null は「対応する型が無い」
+#   branches     この枝とこの枝が同じもの、とだけ書く。下の葉は自動で合わせる
+#   attributes   葉どうしの対応。map は値の読み替え、as は JSON の文字列などの種類
+#   merge        別のリソースに分かれているものを親へ寄せる。link は親を指す属性。右側では +<as> と書く
+#   settings     Key と Value の並びになっている設定
+#   code         1 対 1 で書けない形。scripts/convert.js と src/convert.rs の両方にある関数の名前
+AWS::APS::Workspace:
+  attributes:
+    - AlertManagerDefinition <- +am[0].definition
+  merge:
+    - resource: aws_prometheus_alert_manager_definition
+      link: workspace_id
+      as: am
+      one: true
+AWS::AmazonMQ::Broker:
+  resource: aws_mq_broker
+AWS::ApiGateway::DomainName:
+  resource: aws_api_gateway_domain_name
+AWS::ApiGateway::Method:
+  branches:
+    - Integration <- +integ[0]
+  attributes:
+    - Integration.Type <- +integ[0].type
+    - Integration.TimeoutInMillis <- +integ[0].timeout_milliseconds
+  merge:
+    - resource: aws_api_gateway_integration
+      link: resource_id
+      as: integ
+      one: true
+AWS::ApiGatewayV2::DomainName:
+  resource: aws_apigatewayv2_domain_name
+AWS::AppSync::GraphQLSchema:
+  resource: null
+AWS::ApplicationAutoScaling::ScalableTarget:
+  branches:
+    - ScheduledActions[].ScalableTargetAction <- +sched[].scalable_target_action[0]
+    - ScheduledActions[] <- +sched[]
+  merge:
+    - resource: aws_appautoscaling_scheduled_action
+      link: resource_id
+      as: sched
+AWS::AutoScaling::AutoScalingGroup:
+  branches:
+    - MixedInstancesPolicy.LaunchTemplate.Overrides[] <- mixed_instances_policy[0].launch_template[0].override[]
+    - MixedInstancesPolicy <- mixed_instances_policy[0]
+    - InstanceMaintenancePolicy <- instance_maintenance_policy[0]
+AWS::AutoScaling::ScalingPolicy:
+  attributes:
+    - AutoScalingGroupName <- autoscaling_group_name
+AWS::AutoScaling::ScheduledAction:
+  resource: aws_autoscaling_schedule
+AWS::AutoScaling::WarmPool:
+  resource: null
+AWS::Backup::BackupPlan:
+  branches:
+    - BackupPlan.BackupPlanRule[] <- rule[]
+    - "BackupPlan <- "
+AWS::Batch::ComputeEnvironment:
+  branches:
+    - ComputeResources <- compute_resources[0]
+    - UpdatePolicy <- update_policy[0]
+    - EksConfiguration <- eks_configuration[0]
+AWS::Batch::ConsumableResource:
+  resource: null
+AWS::Batch::JobDefinition:
+  attributes:
+    - to: ContainerProperties
+      from: container_properties
+      as: string -> whole:obj
+    - to: EcsProperties
+      from: ecs_properties
+      as: string -> whole:obj
+    - to: NodeProperties
+      from: node_properties
+      as: string -> whole:obj
+    - Type <- type
+AWS::Batch::SchedulingPolicy:
+  branches:
+    - FairsharePolicy <- fair_share_policy[0]
+AWS::Batch::ServiceEnvironment:
+  resource: null
+AWS::Bedrock::Guardrail:
+  branches:
+    - ContentPolicyConfig.FiltersConfig[] <- content_policy_config[0].filters_config[]
+    - ContextualGroundingPolicyConfig.FiltersConfig[] <- contextual_grounding_policy_config[0].filters_config[]
+    - SensitiveInformationPolicyConfig.PiiEntitiesConfig[] <- sensitive_information_policy_config[0].pii_entities_config[]
+    - SensitiveInformationPolicyConfig.RegexesConfig[] <- sensitive_information_policy_config[0].regexes_config[]
+    - TopicPolicyConfig.TopicsConfig[] <- topic_policy_config[0].topics_config[]
+    - WordPolicyConfig.WordsConfig[] <- word_policy_config[0].words_config[]
+    - WordPolicyConfig.ManagedWordListsConfig[] <- word_policy_config[0].managed_word_lists_config[]
+AWS::Bedrock::IntelligentPromptRouter:
+  resource: null
+AWS::BedrockAgentCore::ConfigurationBundle:
+  resource: null
+AWS::BedrockAgentCore::HarnessEndpoint:
+  resource: null
+AWS::BedrockAgentCore::PaymentCredentialProvider:
+  resource: null
+AWS::Budgets::Budget:
+  branches:
+    - Budget.CostTypes <- cost_types[0]
+    - "Budget.BudgetLimit <- "
+    - NotificationsWithSubscribers[].Notification <- notification[]
+    - "Budget <- "
+AWS::Cassandra::Keyspace:
+  resource: aws_keyspaces_keyspace
+AWS::Cassandra::Table:
+  resource: aws_keyspaces_table
+  attributes:
+    - PartitionKeyColumns[].ColumnName <- schema_definition[0].column[].name
+AWS::Cassandra::Type:
+  resource: null
+AWS::CertificateManager::Certificate:
+  resource: aws_acm_certificate
+AWS::CloudFront::Distribution:
+  branches:
+    - DistributionConfig.DefaultCacheBehavior <- default_cache_behavior[0]
+    - DistributionConfig.CacheBehaviors[] <- ordered_cache_behavior[]
+    - DistributionConfig.Origins[].CustomOriginConfig <- origin[].custom_origin_config[0]
+    - DistributionConfig.Origins[] <- origin[]
+    - DistributionConfig.ViewerCertificate <- viewer_certificate[0]
+    - "DistributionConfig <- "
+  attributes:
+    - DistributionConfig.Enabled <- enabled
+AWS::CloudWatch::Alarm:
+  branches:
+    - Metrics[].MetricStat.Metric <- metric_query[].metric[0]
+    - Metrics[].MetricStat <- metric_query[].metric[0]
+    - Metrics[] <- metric_query[]
+AWS::CloudWatch::AnomalyDetector:
+  resource: null
+AWS::CloudWatch::Dashboard:
+  resource: aws_cloudwatch_dashboard
+AWS::CloudWatch::LogAlarm:
+  resource: null
+AWS::CodeCommit::Repository:
+  branches:
+    - Triggers[] <- +trig[0].trigger[]
+  merge:
+    - resource: aws_codecommit_trigger
+      link: repository_name
+      as: trig
+      one: true
+AWS::CodeDeploy::Application:
+  resource: aws_codedeploy_app
+AWS::CodeDeploy::DeploymentGroup:
+  attributes:
+    - ApplicationName <- app_name
+AWS::Cognito::IdentityPool:
+  resource: aws_cognito_identity_pool
+AWS::Cognito::IdentityPoolRoleAttachment:
+  resource: aws_cognito_identity_pool_roles_attachment
+AWS::Cognito::LogDeliveryConfiguration:
+  resource: aws_cognito_log_delivery_configuration
+AWS::Cognito::ManagedLoginBranding:
+  resource: aws_cognito_managed_login_branding
+AWS::Cognito::UserPool:
+  resource: aws_cognito_user_pool
+AWS::Cognito::UserPoolClient:
+  resource: aws_cognito_user_pool_client
+  attributes:
+    - AllowedOAuthFlowsUserPoolClient <- allowed_oauth_flows_user_pool_client
+    - to: AllowedOAuthFlows
+      from: allowed_oauth_flows
+      as: set -> slist
+    - to: AllowedOAuthScopes
+      from: allowed_oauth_scopes
+      as: set -> slist
+    - to: CallbackURLs
+      from: callback_urls
+      as: set -> slist
+    - to: LogoutURLs
+      from: logout_urls
+      as: set -> slist
+    - DefaultRedirectURI <- default_redirect_uri
+AWS::Cognito::UserPoolDomain:
+  resource: aws_cognito_user_pool_domain
+AWS::Cognito::UserPoolGroup:
+  resource: aws_cognito_user_group
+AWS::Cognito::UserPoolIdentityProvider:
+  resource: aws_cognito_identity_provider
+AWS::Cognito::UserPoolResourceServer:
+  resource: aws_cognito_resource_server
+AWS::Cognito::UserPoolRiskConfigurationAttachment:
+  resource: aws_cognito_risk_configuration
+AWS::Cognito::UserPoolUICustomizationAttachment:
+  resource: aws_cognito_user_pool_ui_customization
+AWS::DirectoryService::MicrosoftAD:
+  resource: aws_directory_service_directory
+AWS::DocDB::DBCluster:
+  attributes:
+    - MasterUserPassword <- master_password
+    - MasterUsername <- master_username
+AWS::DynamoDB::GlobalTable:
+  resource: null
+AWS::DynamoDB::Table:
+  attributes:
+    - AttributeDefinitions[].AttributeName <- attribute[].name
+    - AttributeDefinitions[].AttributeType <- attribute[].type
+    - ProvisionedThroughput.ReadCapacityUnits <- read_capacity
+    - ProvisionedThroughput.WriteCapacityUnits <- write_capacity
+  code: ddb
+AWS::EC2::ClientVpnAuthorizationRule:
+  resource: aws_ec2_client_vpn_authorization_rule
+AWS::EC2::ClientVpnEndpoint:
+  resource: aws_ec2_client_vpn_endpoint
+AWS::EC2::CustomerGateway:
+  resource: aws_customer_gateway
+AWS::EC2::DHCPOptions:
+  resource: aws_vpc_dhcp_options
+AWS::EC2::EIPAssociation:
+  resource: aws_eip_association
+AWS::EC2::FlowLog:
+  resource: aws_flow_log
+AWS::EC2::Instance:
+  attributes:
+    - ImageId <- ami
+AWS::EC2::InstanceEventWindow:
+  resource: null
+AWS::EC2::LaunchTemplate:
+  branches:
+    - "LaunchTemplateData <- "
+AWS::EC2::NatGateway:
+  resource: aws_nat_gateway
+AWS::EC2::NetworkAclEntry:
+  resource: aws_network_acl_rule
+AWS::EC2::NetworkInterface:
+  resource: aws_network_interface
+AWS::EC2::PrefixList:
+  resource: aws_ec2_managed_prefix_list
+AWS::EC2::Route:
+  resource: aws_route
+AWS::EC2::SecurityGroup:
+  resource: aws_security_group
+  branches:
+    - SecurityGroupIngress[] <- ingress[]
+    - SecurityGroupEgress[] <- egress[]
+AWS::EC2::SecurityGroupEgress:
+  resource: aws_vpc_security_group_egress_rule
+AWS::EC2::SecurityGroupIngress:
+  resource: aws_vpc_security_group_ingress_rule
+AWS::EC2::Subnet:
+  resource: aws_subnet
+AWS::EC2::SubnetCidrReservation:
+  resource: aws_ec2_subnet_cidr_reservation
+AWS::EC2::TrafficMirrorTarget:
+  resource: aws_ec2_traffic_mirror_target
+AWS::EC2::TransitGateway:
+  resource: aws_ec2_transit_gateway
+AWS::EC2::TransitGatewayRoute:
+  resource: aws_ec2_transit_gateway_route
+AWS::EC2::VPC:
+  resource: aws_vpc
+AWS::EC2::VPCCidrBlock:
+  resource: aws_vpc_ipv4_cidr_block_association
+AWS::EC2::VPCEndpoint:
+  resource: aws_vpc_endpoint
+AWS::EC2::VPCGatewayAttachment:
+  resource: aws_internet_gateway_attachment
+AWS::EC2::VPNConnection:
+  resource: aws_vpn_connection
+AWS::EC2::Volume:
+  resource: aws_ebs_volume
+AWS::ECR::Repository:
+  attributes:
+    - EmptyOnDelete <- force_delete
+AWS::ECR::SigningConfiguration:
+  resource: null
+AWS::ECS::Service:
+  branches:
+    - NetworkConfiguration.AwsvpcConfiguration <- network_configuration[0]
+    - DeploymentConfiguration <- deployment_configuration[0]
+    - LoadBalancers[] <- load_balancer[]
+    - ServiceRegistries[] <- service_registries[]
+  attributes:
+    - to: NetworkConfiguration.AwsvpcConfiguration.AssignPublicIp
+      from: network_configuration[0].assign_public_ip
+      map:
+        "true": ENABLED
+        "false": DISABLED
+    - DeploymentConfiguration.MaximumPercent <- deployment_maximum_percent
+    - DeploymentConfiguration.MinimumHealthyPercent <- deployment_minimum_healthy_percent
+    - DeploymentConfiguration.DeploymentCircuitBreaker.Enable <- deployment_circuit_breaker[0].enable
+    - DeploymentConfiguration.DeploymentCircuitBreaker.Rollback <- deployment_circuit_breaker[0].rollback
+AWS::ECS::TaskDefinition:
+  attributes:
+    - to: ContainerDefinitions
+      from: container_definitions
+      as: string -> whole:list
+AWS::EKS::Cluster:
+  branches:
+    - ResourcesVpcConfig <- vpc_config[0]
+    - KubernetesNetworkConfig <- kubernetes_network_config[0]
+    - OutpostConfig <- outpost_config[0]
+AWS::ElasticBeanstalk::ConfigurationTemplate:
+  attributes:
+    - OptionSettings[].OptionName <- setting[].name
+    - OptionSettings[].Value <- setting[].value
+    - OptionSettings[].Namespace <- setting[].namespace
+    - OptionSettings[].ResourceName <- setting[].resource
+AWS::ElasticBeanstalk::Environment:
+  attributes:
+    - OptionSettings[].OptionName <- setting[].name
+    - OptionSettings[].Value <- setting[].value
+    - OptionSettings[].Namespace <- setting[].namespace
+    - OptionSettings[].ResourceName <- setting[].resource
+AWS::ElasticLoadBalancingV2::Listener:
+  resource: aws_lb_listener
+  branches:
+    - DefaultActions[].AuthenticateCognitoConfig <- default_action[].authenticate_cognito[0]
+    - DefaultActions[].AuthenticateOidcConfig <- default_action[].authenticate_oidc[0]
+    - DefaultActions[].FixedResponseConfig <- default_action[].fixed_response[0]
+    - DefaultActions[].RedirectConfig <- default_action[].redirect[0]
+    - DefaultActions[].ForwardConfig <- default_action[].forward[0]
+    - DefaultActions[] <- default_action[]
+    - MutualAuthentication <- mutual_authentication[0]
+  attributes:
+    - Certificates[0].CertificateArn <- certificate_arn
+AWS::ElasticLoadBalancingV2::ListenerCertificate:
+  resource: aws_lb_listener_certificate
+AWS::ElasticLoadBalancingV2::ListenerRule:
+  resource: aws_lb_listener_rule
+  branches:
+    - Actions[].AuthenticateCognitoConfig <- action[].authenticate_cognito[0]
+    - Actions[].AuthenticateOidcConfig <- action[].authenticate_oidc[0]
+    - Actions[].FixedResponseConfig <- action[].fixed_response[0]
+    - Actions[].RedirectConfig <- action[].redirect[0]
+    - Actions[].ForwardConfig <- action[].forward[0]
+    - Actions[] <- action[]
+  code: lbcond
+AWS::ElasticLoadBalancingV2::LoadBalancer:
+  resource: aws_lb
+  attributes:
+    - to: Scheme
+      from: internal
+      map:
+        "true": internal
+        "false": internet-facing
+    - Type <- load_balancer_type
+  settings:
+    LoadBalancerAttributes:
+      idle_timeout.timeout_seconds: idle_timeout
+      client_keep_alive.seconds: client_keep_alive
+      deletion_protection.enabled: enable_deletion_protection
+      load_balancing.cross_zone.enabled: enable_cross_zone_load_balancing
+      routing.http2.enabled: enable_http2
+      routing.http.drop_invalid_header_fields.enabled: drop_invalid_header_fields
+      routing.http.desync_mitigation_mode: desync_mitigation_mode
+      routing.http.xff_header_processing.mode: xff_header_processing_mode
+      routing.http.xff_client_port.enabled: enable_xff_client_port
+      routing.http.preserve_host_header.enabled: preserve_host_header
+      routing.http.x_amzn_tls_version_and_cipher_suite.enabled: enable_tls_version_and_cipher_suite_headers
+      waf.fail_open.enabled: enable_waf_fail_open
+      zonal_shift.config.enabled: enable_zonal_shift
+      dns_record.client_routing_policy: dns_record_client_routing_policy
+      access_logs.s3.enabled: access_logs[0].enabled
+      access_logs.s3.bucket: access_logs[0].bucket
+      access_logs.s3.prefix: access_logs[0].prefix
+      connection_logs.s3.enabled: connection_logs[0].enabled
+      connection_logs.s3.bucket: connection_logs[0].bucket
+      connection_logs.s3.prefix: connection_logs[0].prefix
+AWS::ElasticLoadBalancingV2::TargetGroup:
+  resource: aws_lb_target_group
+  attributes:
+    - HealthyThresholdCount <- health_check[0].healthy_threshold
+    - UnhealthyThresholdCount <- health_check[0].unhealthy_threshold
+    - Matcher.HttpCode <- health_check[0].matcher
+  settings:
+    TargetGroupAttributes:
+      deregistration_delay.timeout_seconds: deregistration_delay
+      slow_start.duration_seconds: slow_start
+      stickiness.enabled: stickiness[0].enabled
+      stickiness.type: stickiness[0].type
+      stickiness.lb_cookie.duration_seconds: stickiness[0].cookie_duration
+      stickiness.app_cookie.duration_seconds: stickiness[0].cookie_duration
+      stickiness.app_cookie.cookie_name: stickiness[0].cookie_name
+      load_balancing.algorithm.type: load_balancing_algorithm_type
+      load_balancing.algorithm.anomaly_mitigation: load_balancing_anomaly_mitigation
+      load_balancing.cross_zone.enabled: load_balancing_cross_zone_enabled
+      lambda.multi_value_headers.enabled: lambda_multi_value_headers_enabled
+      proxy_protocol_v2.enabled: proxy_protocol_v2
+      preserve_client_ip.enabled: preserve_client_ip
+      deregistration_delay.connection_termination.enabled: connection_termination
+      target_failover.on_deregistration: target_failover[0].on_deregistration
+      target_failover.on_unhealthy: target_failover[0].on_unhealthy
+      target_health_state.unhealthy.connection_termination.enabled: target_health_state[0].enable_unhealthy_connection_termination
+      target_health_state.unhealthy.draining_interval_seconds: target_health_state[0].unhealthy_draining_interval
+      target_group_health.dns_failover.minimum_healthy_targets.count: target_group_health[0].dns_failover[0].minimum_healthy_targets_count
+      target_group_health.dns_failover.minimum_healthy_targets.percentage: target_group_health[0].dns_failover[0].minimum_healthy_targets_percentage
+      target_group_health.unhealthy_state_routing.minimum_healthy_targets.count: target_group_health[0].unhealthy_state_routing[0].minimum_healthy_targets_count
+      target_group_health.unhealthy_state_routing.minimum_healthy_targets.percentage: target_group_health[0].unhealthy_state_routing[0].minimum_healthy_targets_percentage
+AWS::EventSchemas::Discoverer:
+  resource: aws_schemas_discoverer
+AWS::EventSchemas::Registry:
+  resource: aws_schemas_registry
+AWS::EventSchemas::RegistryPolicy:
+  resource: aws_schemas_registry_policy
+AWS::EventSchemas::Schema:
+  resource: aws_schemas_schema
+AWS::Events::EventBus:
+  resource: aws_cloudwatch_event_bus
+AWS::Events::Rule:
+  branches:
+    - Targets[].EcsParameters <- +target[].ecs_target[0]
+    - Targets[].BatchParameters <- +target[].batch_target[0]
+    - Targets[].HttpParameters <- +target[].http_target[0]
+    - Targets[].RetryPolicy <- +target[].retry_policy[0]
+    - Targets[].RedshiftDataParameters <- +target[].redshift_target[0]
+    - Targets[].InputTransformer <- +target[].input_transformer[0]
+    - Targets[] <- +target[]
+  attributes:
+    - Targets[].Id <- +target[].target_id
+    - Targets[].Arn <- +target[].arn
+    - Targets[].Input <- +target[].input
+    - Targets[].SqsParameters.MessageGroupId <- +target[].sqs_target[0].message_group_id
+    - Targets[].DeadLetterConfig.Arn <- +target[].dead_letter_config[0].arn
+    - to: EventPattern
+      from: event_pattern
+      as: string -> whole:json
+  merge:
+    - resource: aws_cloudwatch_event_target
+      link: rule
+      as: target
+AWS::FSx::FileSystem:
+  resource: aws_fsx_openzfs_file_system
+AWS::Glue::Database:
+  branches:
+    - "DatabaseInput <- "
+AWS::Glue::Table:
+  branches:
+    - TableInput.StorageDescriptor <- storage_descriptor[0]
+    - TableInput.PartitionKeys[] <- partition_keys[]
+    - "TableInput <- "
+  attributes:
+    - TableInput.Name <- name
+    - TableInput.TableType <- table_type
+    - DatabaseName <- database_name
+AWS::IAM::OIDCProvider:
+  resource: aws_iam_openid_connect_provider
+AWS::IAM::Policy:
+  resource: aws_iam_role_policy
+  attributes:
+    - to: PolicyDocument
+      from: policy
+      as: string -> whole:json
+    - PolicyName <- name
+    - Roles[0] <- role
+AWS::IAM::Role:
+  branches:
+    - Policies[] <- inline_policy[]
+  attributes:
+    - to: AssumeRolePolicyDocument
+      from: assume_role_policy
+      as: string -> whole:json
+    - to: Policies[].PolicyDocument
+      from: inline_policy[].policy
+      as: string -> whole:json
+    - Policies[].PolicyName <- inline_policy[].name
+AWS::IoT::CertificateProvider:
+  resource: null
+AWS::IoT::Command:
+  resource: null
+AWS::IoT::JobTemplate:
+  resource: null
+AWS::IoT::PolicyPrincipalAttachment:
+  resource: aws_iot_policy_attachment
+AWS::IoT::TopicRuleDestination:
+  resource: aws_iot_topic_rule_destination
+AWS::KMS::Key:
+  attributes:
+    - PendingWindowInDays <- deletion_window_in_days
+    - KeySpec <- customer_master_key_spec
+    - to: KeyPolicy
+      from: policy
+      as: string -> whole:json
+AWS::Kinesis::ResourcePolicy:
+  resource: aws_kinesis_resource_policy
+AWS::KinesisAnalyticsV2::ApplicationOutput:
+  resource: null
+AWS::KinesisFirehose::DeliveryStream:
+  resource: aws_kinesis_firehose_delivery_stream
+  branches:
+    - ExtendedS3DestinationConfiguration.S3BackupConfiguration <- extended_s3_configuration[0].s3_backup_configuration[0]
+    - ExtendedS3DestinationConfiguration.ProcessingConfiguration <- extended_s3_configuration[0].processing_configuration[0]
+    - ExtendedS3DestinationConfiguration.DataFormatConversionConfiguration <- extended_s3_configuration[0].data_format_conversion_configuration[0]
+    - ExtendedS3DestinationConfiguration <- extended_s3_configuration[0]
+    - HttpEndpointDestinationConfiguration <- http_endpoint_configuration[0]
+    - AmazonopensearchserviceDestinationConfiguration <- opensearch_configuration[0]
+    - AmazonOpenSearchServerlessDestinationConfiguration <- opensearchserverless_configuration[0]
+    - RedshiftDestinationConfiguration <- redshift_configuration[0]
+    - SnowflakeDestinationConfiguration <- snowflake_configuration[0]
+    - SplunkDestinationConfiguration <- splunk_configuration[0]
+    - IcebergDestinationConfiguration <- iceberg_configuration[0]
+    - ElasticsearchDestinationConfiguration <- elasticsearch_configuration[0]
+    - DeliveryStreamEncryptionConfigurationInput <- server_side_encryption[0]
+  attributes:
+    - ExtendedS3DestinationConfiguration.BufferingHints.IntervalInSeconds <- extended_s3_configuration[0].buffering_interval
+    - ExtendedS3DestinationConfiguration.BufferingHints.SizeInMBs <- extended_s3_configuration[0].buffering_size
+    - ExtendedS3DestinationConfiguration.DynamicPartitioningConfiguration.Enabled <- extended_s3_configuration[0].dynamic_partitioning_configuration[0].enabled
+  code: firehose
+AWS::Lambda::Function:
+  attributes:
+    - Code.S3Bucket <- s3_bucket
+    - Code.S3Key <- s3_key
+    - Code.S3ObjectVersion <- s3_object_version
+    - Code.ImageUri <- image_uri
+    - Code.ZipFile <- filename
+AWS::Lambda::Version:
+  resource: null
+AWS::Logs::MetricFilter:
+  attributes:
+    - MetricTransformations[0].MetricName <- metric_transformation[0].name
+    - MetricTransformations[0].MetricNamespace <- metric_transformation[0].namespace
+    - MetricTransformations[0].MetricValue <- metric_transformation[0].value
+    - MetricTransformations[0].DefaultValue <- metric_transformation[0].default_value
+    - MetricTransformations[0].Unit <- metric_transformation[0].unit
+AWS::MediaConnect::Flow:
+  resource: null
+AWS::MediaTailor::Channel:
+  resource: null
+AWS::MediaTailor::PlaybackConfiguration:
+  resource: null
+AWS::Neptune::DBInstance:
+  resource: aws_neptune_cluster_instance
+AWS::RDS::DBInstance:
+  attributes:
+    - MasterUsername <- username
+    - MasterUserPassword <- password
+    - DBInstanceIdentifier <- identifier
+    - DBInstanceClass <- instance_class
+AWS::RDS::DBProxyTargetGroup:
+  resource: aws_db_proxy_default_target_group
+AWS::RDS::EventSubscription:
+  resource: aws_db_event_subscription
+AWS::Redshift::Cluster:
+  attributes:
+    - DBName <- database_name
+    - MasterUserPassword <- master_password
+    - MasterUsername <- master_username
+AWS::Route53::DNSSEC:
+  resource: aws_route53_hosted_zone_dnssec
+AWS::Route53::HealthCheck:
+  branches:
+    - "HealthCheckConfig <- "
+  attributes:
+    - HealthCheckConfig.FullyQualifiedDomainName <- fqdn
+    - HealthCheckConfig.Type <- type
+    - HealthCheckConfig.ChildHealthChecks <- child_healthchecks
+    - HealthCheckConfig.HealthThreshold <- child_health_threshold
+    - HealthCheckConfig.AlarmIdentifier.Name <- cloudwatch_alarm_name
+    - HealthCheckConfig.AlarmIdentifier.Region <- cloudwatch_alarm_region
+    - HealthCheckConfig.Inverted <- invert_healthcheck
+AWS::Route53::QueryLoggingConfig:
+  resource: aws_route53_query_log
+AWS::Route53::RecordSet:
+  attributes:
+    - to: ResourceRecords
+      from: records
+      as: set -> slist
+    - HostedZoneId <- zone_id
+    - TTL <- ttl
+AWS::Route53::RecordSetGroup:
+  resource: null
+AWS::Route53Resolver::FirewallRuleGroup:
+  branches:
+    - FirewallRules[] <- +rule[]
+  merge:
+    - resource: aws_route53_resolver_firewall_rule
+      link: firewall_rule_group_id
+      as: rule
+AWS::S3::Bucket:
+  branches:
+    - LifecycleConfiguration.Rules[] <- +life[0].rule[]
+    - CorsConfiguration.CorsRules[] <- +cors[0].cors_rule[]
+    - WebsiteConfiguration <- +web[0]
+    - ReplicationConfiguration.Rules[] <- +repl[0].rule[]
+    - PublicAccessBlockConfiguration <- +pab[0]
+  attributes:
+    - BucketName <- bucket
+    - VersioningConfiguration.Status <- +ver[0].versioning_configuration[0].status
+    - LifecycleConfiguration.Rules[].ExpirationInDays <- +life[0].rule[].expiration[0].days
+  merge:
+    - resource: aws_s3_bucket_lifecycle_configuration
+      link: bucket
+      as: life
+      one: true
+    - resource: aws_s3_bucket_versioning
+      link: bucket
+      as: ver
+      one: true
+    - resource: aws_s3_bucket_server_side_encryption_configuration
+      link: bucket
+      as: enc
+      one: true
+    - resource: aws_s3_bucket_cors_configuration
+      link: bucket
+      as: cors
+      one: true
+    - resource: aws_s3_bucket_website_configuration
+      link: bucket
+      as: web
+      one: true
+    - resource: aws_s3_bucket_notification
+      link: bucket
+      as: notif
+      one: true
+    - resource: aws_s3_bucket_replication_configuration
+      link: bucket
+      as: repl
+      one: true
+    - resource: aws_s3_bucket_public_access_block
+      link: bucket
+      as: pab
+      one: true
+AWS::S3::StorageLensGroup:
+  resource: null
+AWS::S3Express::AccessPoint:
+  resource: null
+AWS::S3Express::DirectoryBucket:
+  resource: aws_s3_directory_bucket
+AWS::SES::ConfigurationSet:
+  resource: aws_sesv2_configuration_set
+AWS::SES::ConfigurationSetEventDestination:
+  resource: aws_sesv2_configuration_set_event_destination
+AWS::SES::ContactList:
+  resource: aws_sesv2_contact_list
+AWS::SES::EmailIdentity:
+  resource: aws_sesv2_email_identity
+AWS::SNS::TopicInlinePolicy:
+  resource: null
+AWS::SNS::TopicPolicy:
+  attributes:
+    - Topics[0] <- arn
+    - to: PolicyDocument
+      from: policy
+      as: string -> whole:json
+AWS::SQS::QueueInlinePolicy:
+  resource: null
+AWS::SQS::QueuePolicy:
+  attributes:
+    - Queues[0] <- queue_url
+    - to: PolicyDocument
+      from: policy
+      as: string -> whole:json
+AWS::SSM::DefaultHostManagementConfiguration:
+  resource: null
+AWS::ServiceDiscovery::Instance:
+  attributes:
+    - to: InstanceAttributes
+      from: attributes
+      as: map -> whole:json
+AWS::StepFunctions::StateMachine:
+  attributes:
+    - DefinitionString <- definition
+    - StateMachineType <- type
+    - StateMachineName <- name
+AWS::StorageGateway::Tape:
+  resource: null
+AWS::Timestream::Table:
+  resource: aws_timestreamwrite_table
+AWS::Transcribe::CallAnalyticsCategory:
+  resource: null
+AWS::VerifiedPermissions::PolicyStore:
+  attributes:
+    - Schema.CedarJson <- +schema[0].definition[0].value
+  merge:
+    - resource: aws_verifiedpermissions_schema
+      link: policy_store_id
+      as: schema
+      one: true
+AWS::VerifiedPermissions::PolicyStoreAlias:
+  resource: null
+AWS::VpcLattice::ResourceConfiguration:
+  branches:
+    - ResourceConfigurationDefinition <- resource_configuration_definition[0]

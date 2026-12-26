@@ -1,0 +1,3 @@
+
+23 resources, 405 rules checked: 0 errors, 0 warnings
+88 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

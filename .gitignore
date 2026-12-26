@@ -1,0 +1,8 @@
+/target
+.terraform/
+*.tfplan
+node_modules/
+.cache/
+!tests/fixtures/module/.terraform/
+tests/fixtures/module/.terraform/*
+!tests/fixtures/module/.terraform/modules/

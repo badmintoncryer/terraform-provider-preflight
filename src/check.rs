@@ -1,0 +1,521 @@
+//! ルールを通し、指摘を Terraform の名前とファイルの行に戻す
+use crate::{
+    convert,
+    data::data,
+    hcl::{self, Tree},
+    plan::{self, id, native},
+    report::{Finding, Report},
+};
+use anyhow::Result;
+use cloudformation_validate::{
+    EngineConfig, ExternalRuleSource, RegoEngine, SchemaValidator, Severity, ValidateConfig,
+    validate_bytes_with_path,
+};
+use regex::{Captures, Regex};
+use serde_json::{Map, Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    path::Path,
+    sync::OnceLock,
+};
+
+/// 利用者が書いたのに対応表に無い属性
+fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
+    let strip = |t: &str| t.replace("[]", "").replace("[0]", "");
+    let known: BTreeSet<String> = m["pairs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| strip(p["t"].as_str().unwrap()))
+        .chain(m["kv"].as_array().into_iter().flatten().flat_map(|k| {
+            k["keys"]
+                .as_object()
+                .unwrap()
+                .values()
+                .map(|t| strip(t.as_str().unwrap()))
+        }))
+        .collect();
+    let f: &[&str] = match m["fn"].as_str() {
+        Some("ddb") => &[
+            "hash_key",
+            "range_key",
+            "global_secondary_index",
+            "local_secondary_index",
+        ],
+        Some("lbcond") => &["condition"],
+        Some("firehose") => &["destination"],
+        _ => &[],
+    };
+    static IG: OnceLock<Regex> = OnceLock::new();
+    let ig = IG.get_or_init(|| Regex::new(r"^(tags_all|region|timeouts|name_prefix|skip_|force_|wait_for|apply_immediately|id$|lifecycle|depends_on|triggers)").unwrap());
+    fn go(
+        v: &Value,
+        p: &str,
+        known: &BTreeSet<String>,
+        ig: &Regex,
+        f: &[&str],
+        out: &mut BTreeSet<String>,
+    ) {
+        for (k, x) in v.as_object().into_iter().flatten() {
+            let q = if p.is_empty() {
+                k.clone()
+            } else {
+                format!("{p}.{k}")
+            };
+            if k.starts_with('+')
+                || ig.is_match(&q)
+                || f.iter().any(|f| q.starts_with(f))
+                || known.contains(&q)
+                || convert::empty(x)
+                || x == &json!(false)
+            {
+                continue;
+            }
+            if x.as_array().is_some_and(|a| a.iter().any(Value::is_object))
+                && known.iter().any(|t| t.starts_with(&format!("{q}.")))
+            {
+                for y in x.as_array().unwrap() {
+                    go(y, &q, known, ig, f, out)
+                }
+                continue;
+            }
+            out.insert(q);
+        }
+    }
+    let mut out = BTreeSet::new();
+    go(vals, "", &known, ig, f, &mut out);
+    // 値が state に残らない write-only の属性は、plan では空に見える
+    for k in cfg
+        .and_then(|c| c["expressions"].as_object())
+        .into_iter()
+        .flatten()
+    {
+        if k.0.ends_with("_wo") {
+            out.insert(k.0.clone());
+        }
+    }
+    out.into_iter().collect()
+}
+/// 本体の版。.terraform.lock.hcl から読む
+fn provider_version(dir: &Path) -> Option<Vec<u64>> {
+    let s = std::fs::read_to_string(dir.join(".terraform.lock.hcl")).ok()?;
+    let c = Regex::new(r#"(?s)provider "[^"]*hashicorp/aws" \{.*?version\s*=\s*"([^"]+)""#)
+        .unwrap()
+        .captures(&s)?;
+    ver(&c[1])
+}
+fn ver(s: &str) -> Option<Vec<u64>> {
+    s.split('.').map(|x| x.parse().ok()).collect()
+}
+
+/// 指摘の文にある CloudFormation の名前を、Terraform の名前に置き換える
+fn rename(
+    msg: &str,
+    m: &Value,
+    src: &BTreeMap<String, String>,
+    names: &HashMap<String, String>,
+) -> String {
+    let tidy = |t: &str| {
+        let t = t.replace("[]", "").replace("[0]", "");
+        if let Some(r) = t.strip_prefix('+') {
+            r.split_once('.')
+                .map(|x| x.1.to_string())
+                .unwrap_or_default()
+        } else {
+            t
+        }
+    };
+    let mut by: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for p in m["pairs"].as_array().unwrap() {
+        by.entry(
+            p["c"]
+                .as_str()
+                .unwrap()
+                .replace("[]", "")
+                .replace("[0]", "")
+                .rsplit('.')
+                .next()
+                .unwrap()
+                .into(),
+        )
+        .or_default()
+        .insert(tidy(p["t"].as_str().unwrap()));
+    }
+    let mut own: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for (c, t) in src {
+        own.entry(c.rsplit('.').next().unwrap().into())
+            .or_default()
+            .insert(tidy(t));
+    }
+    static W: OnceLock<Regex> = OnceLock::new();
+    let w = W.get_or_init(|| {
+        Regex::new(r"(?:[A-Z][A-Za-z0-9]*\.)*([A-Z][A-Za-z0-9]{4,})\b|\bTf\d+R(?:es|aw)\b").unwrap()
+    });
+    w.replace_all(msg, |c: &Captures| {
+        if let Some(a) = names.get(&c[0]) {
+            return a.clone();
+        }
+        let Some(l) = c.get(1) else {
+            return c[0].to_string();
+        };
+        let one = |s: Option<&BTreeSet<String>>| {
+            s.filter(|s| s.len() == 1)
+                .and_then(|s| s.first().cloned())
+                .filter(|s| !s.is_empty())
+        };
+        // 英単語と同じ名前（Memory など）は、小文字が続く1語なら触らない
+        if c[0].contains('.')
+            && let Some(p) = m["pairs"].as_array().unwrap().iter().find(|p| {
+                p["c"]
+                    .as_str()
+                    .unwrap()
+                    .replace("[]", "")
+                    .replace("[0]", "")
+                    == c[0]
+            })
+        {
+            return tidy(p["t"].as_str().unwrap());
+        }
+        let camel = l.as_str().chars().skip(1).any(|c| c.is_uppercase());
+        if !camel {
+            return c[0].to_string();
+        }
+        one(own.get(l.as_str()))
+            .or_else(|| one(by.get(l.as_str())))
+            .unwrap_or_else(|| c[0].to_string())
+    })
+    .into_owned()
+}
+
+pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -> Result<Report> {
+    let d = data();
+    let tree = Tree::load(dir);
+    let rs = plan::resources(plan, &tree, d);
+    let child = plan::children(d);
+    let mut inv: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (ct, m) in &d.map {
+        inv.entry(m["tf"].as_str().unwrap()).or_default().push(ct)
+    }
+    struct Info {
+        i: usize,
+        ct: Option<String>,
+        src: BTreeMap<String, String>,
+        props: Value,
+        miss: Vec<String>,
+    }
+    let mut info: HashMap<String, Info> = HashMap::new();
+    let mut names = HashMap::new();
+    let mut docs: BTreeMap<Option<String>, Map<String, Value>> = BTreeMap::new();
+    let mut rep = Report {
+        findings: vec![],
+        resources: rs.len(),
+        checked: 0,
+        unchecked: vec![],
+        no_rules: BTreeSet::new(),
+        opaque: vec![],
+    };
+    let mut types: BTreeSet<String> = BTreeSet::new();
+    for (i, r) in rs.iter().enumerate() {
+        let doc = docs.entry(r.region.clone()).or_default();
+        names.insert(id(i), r.addr.to_string());
+        names.insert(native(i), r.addr.to_string());
+        let raw: Map<String, Value> = r
+            .vals
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(k, _)| !k.starts_with('+'))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        doc.insert(native(i), json!({"Type": r.ty, "Properties": raw}));
+        types.insert(r.ty.into());
+        info.insert(
+            native(i),
+            Info {
+                i,
+                ct: None,
+                src: BTreeMap::new(),
+                props: Value::Null,
+                miss: vec![],
+            },
+        );
+        let best = inv.get(r.ty).and_then(|l| {
+            l.iter().max_by_key(|c| {
+                (
+                    d.map[**c]["manual"] == json!(true),
+                    d.map[**c]["pairs"].as_array().unwrap().len(),
+                )
+            })
+        });
+        let Some(ct) = best else {
+            if !child.contains_key(r.ty) {
+                rep.no_rules.insert(r.ty.into());
+            }
+            continue;
+        };
+        let m = &d.map[*ct];
+        let o = convert::to_cfn(m, &r.vals);
+        let mut miss = missing(m, &r.vals, r.cfg);
+        if !o.unk.is_empty() {
+            rep.opaque.push((r.addr.into(), o.unk.clone()))
+        }
+        miss.extend(o.unk);
+        types.insert(ct.to_string());
+        doc.insert(id(i), json!({"Type": ct, "Properties": o.props}));
+        info.insert(
+            id(i),
+            Info {
+                i,
+                ct: Some(ct.to_string()),
+                src: o.src,
+                props: o.props,
+                miss,
+            },
+        );
+    }
+    // 出てくる型に関係するルールだけを組み込む
+    let pv = provider_version(dir);
+    let touches = |r: &Value| {
+        r["types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t == "*" || types.contains(t.as_str().unwrap()))
+    };
+    let mut by_service: BTreeMap<&str, String> = BTreeMap::new();
+    let tf_types: BTreeSet<&str> = d
+        .rules
+        .iter()
+        .flat_map(|r| r["types"].as_array().unwrap())
+        .filter_map(Value::as_str)
+        .collect();
+    rep.no_rules.retain(|t| !tf_types.contains(t.as_str()));
+    for r in d.rules.iter().filter(|r| touches(r)) {
+        let rid = r["id"].as_str().unwrap();
+        if exclude.contains(rid) {
+            continue;
+        }
+        if r["on"] != json!(true) {
+            rep.unchecked.push(rid.into());
+            continue;
+        }
+        // 本体が止めるようになった版からは外す
+        if let (Some(p), Some(s)) = (&pv, d.provider[rid].as_str().and_then(ver))
+            && *p >= s
+        {
+            continue;
+        }
+        rep.checked += 1;
+        let s = by_service
+            .entry(r["service"].as_str().unwrap())
+            .or_insert_with(|| "package cdk_preflight\n\nimport rego.v1\n\n".into());
+        s.push_str(r["rego"].as_str().unwrap());
+        s.push('\n');
+    }
+    let sv = SchemaValidator::default();
+    for (region, res) in docs {
+        let mut custom: Vec<ExternalRuleSource> = d
+            .libs
+            .iter()
+            .map(|(n, c)| ExternalRuleSource {
+                name: n.clone(),
+                content: c.clone(),
+            })
+            .collect();
+        custom.extend(by_service.iter().map(|(s, c)| ExternalRuleSource {
+            name: format!("_pf_service_{s}"),
+            content: c.clone(),
+        }));
+        if let Some(r) = &region {
+            custom.push(ExternalRuleSource {
+                name: "_pf_deploy_environment".into(),
+                content: format!(
+                    "package cdk_preflight\n\nimport rego.v1\n\ndeploy_region := {}\n",
+                    json!(r)
+                ),
+            })
+        }
+        let e = RegoEngine::new_external_only(EngineConfig {
+            custom_rules: custom,
+            ..Default::default()
+        })?;
+        let doc = serde_json::to_vec(
+            &json!({"Resources": res, "Parameters": {"TfUnknown": {"Type": "String"}}}),
+        )?;
+        let out =
+            validate_bytes_with_path(&e, &sv, &doc, ValidateConfig::default(), "plan.json".into())?;
+        for x in out
+            .diagnostics
+            .iter()
+            .filter(|x| x.rule_id.starts_with("pf-") || x.rule_id.starts_with("tf-"))
+        {
+            let Some(inf) = x.entity.as_ref().and_then(|e| info.get(&e.logical_id)) else {
+                continue;
+            };
+            let path = x.property_path.clone().unwrap_or_default();
+            let pp = path.strip_prefix("Properties.").unwrap_or("");
+            let ps: Vec<&str> = if pp.is_empty() {
+                vec![]
+            } else {
+                pp.split('.').collect()
+            };
+            let word = |s: &&str| s.parse::<usize>().is_err();
+            let nums: Vec<usize> = ps.iter().filter_map(|s| s.parse().ok()).collect();
+            let mut t = if inf.ct.is_none() {
+                pp.to_string()
+            } else {
+                String::new()
+            };
+            let mut whole = false;
+            for k in (1..=ps.len()).rev() {
+                if !t.is_empty() {
+                    break;
+                }
+                if let Some(s) = inf.src.get(&ps[..k].join(".")).or_else(|| {
+                    inf.src.get(
+                        &ps[..k]
+                            .iter()
+                            .copied()
+                            .filter(word)
+                            .collect::<Vec<_>>()
+                            .join("."),
+                    )
+                }) {
+                    t = s.clone();
+                    whole = k < ps.len()
+                }
+            }
+            if t.is_empty()
+                && let Some(h) = ps.first()
+                && let Some((_, s)) = inf.src.iter().find(|(c, _)| c.split('.').next() == Some(h))
+            {
+                t = s.split('.').next().unwrap().into()
+            }
+            let top = t.split(['.', '[']).next().unwrap_or("").to_string();
+            let mut own = inf.i;
+            if t.starts_with('+') {
+                let k: Vec<usize> = rs[inf.i]
+                    .kids
+                    .iter()
+                    .filter(|k| k.0 == top)
+                    .map(|k| k.1)
+                    .collect();
+                if let Some(n) = k.get(nums.first().copied().unwrap_or(0)).or(k.first()) {
+                    own = *n
+                }
+                t = t
+                    .split_once('.')
+                    .map(|x| x.1.to_string())
+                    .unwrap_or_default()
+            }
+            // 変更の無いリソースは、AWS がすでに受け付けている
+            let noop = |i: usize| rs[i].rc["change"]["actions"] == json!(["no-op"]);
+            if noop(own) && noop(inf.i) {
+                continue;
+            }
+            let mut it = nums.iter().copied();
+            let at: Vec<(String, Option<usize>)> = if t.is_empty() {
+                vec![]
+            } else {
+                convert::segs(&t)
+                    .into_iter()
+                    .map(|s| {
+                        let n = (s.k == convert::K::List).then(|| it.next()).flatten();
+                        (s.n, n)
+                    })
+                    .collect()
+            };
+            let r = &rs[own];
+            let leaf = if whole {
+                ps.iter().rev().copied().find(|s| word(s))
+            } else {
+                None
+            };
+            let (file, line) = tree
+                .resource(&r.mkey, r.ty, r.name)
+                .map(|(f, b)| {
+                    (
+                        dir.join(&f.path)
+                            .components()
+                            .skip_while(|c| *c == std::path::Component::CurDir)
+                            .collect::<std::path::PathBuf>()
+                            .display()
+                            .to_string()
+                            .replace('\\', "/"),
+                        hcl::line(f, b, &at, leaf),
+                    )
+                })
+                .unwrap_or_default();
+            // 対応表に無い属性が書かれているとき、「無い」という指摘は言い切れない
+            let mut cur = Some(&inf.props);
+            for s in &ps {
+                cur = cur.and_then(|c| {
+                    if let Ok(n) = s.parse::<usize>() {
+                        c.get(n)
+                    } else {
+                        c.get(*s)
+                    }
+                })
+            }
+            let present = inf.ct.is_none()
+                || !ps.is_empty()
+                    && cur.is_some_and(|c| !(c.is_object() || c.is_array()) || ps.len() <= 1);
+            let near = inf.miss.iter().any(|m| m.split('.').next() == Some(&top));
+            let is_err = matches!(x.severity, Severity::Error | Severity::Fatal);
+            let unsure = is_err && !inf.miss.is_empty() && (!present || near);
+            let map = inf.ct.as_ref().map(|c| &d.map[c]);
+            let tr = |s: &str| {
+                map.map(|m| rename(s, m, &inf.src, &names))
+                    .unwrap_or_else(|| s.to_string())
+            };
+            rep.findings.push(Finding {
+                error: is_err && !unsure && !warn,
+                unsure,
+                rule: x.rule_id.clone(),
+                address: r.addr.into(),
+                file,
+                line,
+                message: tr(&x.message),
+                fix: tr(x.suggested_fix.as_deref().unwrap_or("")),
+                url: x.documentation_url.clone().unwrap_or_default(),
+            });
+        }
+    }
+    rep.findings.sort_by(|a, b| {
+        (&a.file, a.line, &a.address, &a.rule).cmp(&(&b.file, b.line, &b.address, &b.rule))
+    });
+    Ok(rep)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 埋め込んだルールが、サービスごとにすべてエンジンに読み込めること
+    #[test]
+    fn every_rule_compiles() {
+        let d = data();
+        let mut by: BTreeMap<&str, String> = BTreeMap::new();
+        for r in d.rules.iter().filter(|r| r["on"] == json!(true)) {
+            by.entry(r["service"].as_str().unwrap())
+                .or_insert_with(|| "package cdk_preflight\n\nimport rego.v1\n\n".into())
+                .push_str(r["rego"].as_str().unwrap());
+        }
+        let libs = d
+            .libs
+            .iter()
+            .map(|(name, content)| (name.clone(), content.clone()));
+        let rules = by
+            .into_iter()
+            .map(|(name, content)| (name.to_string(), content));
+        let custom_rules = libs
+            .chain(rules)
+            .map(|(name, content)| ExternalRuleSource { name, content })
+            .collect();
+        RegoEngine::new_external_only(EngineConfig {
+            custom_rules,
+            ..Default::default()
+        })
+        .unwrap();
+    }
+}

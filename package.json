@@ -1,0 +1,23 @@
+{
+  "name": "tfplan-preflight-scripts",
+  "private": true,
+  "description": "Maintainer scripts that build the mapping and the embedded data. The tool itself is the Rust crate.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "map": "node scripts/map.js",
+    "gate": "node scripts/gate.js",
+    "provider": "node scripts/provider.js",
+    "data": "node scripts/data.js",
+    "format": "prettier --write scripts"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "printWidth": 120
+  },
+  "devDependencies": {
+    "@aws-cdk/aws-service-spec": "^0.1.246",
+    "@aws/cloudformation-validate": "^1.18.0",
+    "prettier": "^3.10.3",
+    "yaml": "^2.9.1"
+  }
+}

@@ -1,0 +1,23 @@
+[package]
+# 名前はここ1か所で変わる。コマンド名、設定ファイル名、表示はすべてこの値から作る
+name = "tfplan-preflight"
+version = "0.1.0"
+edition = "2024"
+description = "Catch Terraform AWS configurations that pass plan but fail at apply"
+license = "Apache-2.0"
+repository = "https://github.com/badmintoncryer/tfplan-preflight"
+include = ["/src", "/data", "/README.md", "/LICENSE"]
+# 公開の準備ができるまで、うっかり cargo publish しないように止めておく
+publish = false
+
+[dependencies]
+cloudformation-validate = "=1.18.0"
+serde_json = "1"
+anyhow = "1"
+flate2 = "1"
+hcl-edit = "0.9"
+regex = "1"
+
+[profile.release]
+strip = true
+lto = "thin"
