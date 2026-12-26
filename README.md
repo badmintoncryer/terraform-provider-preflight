@@ -23,7 +23,7 @@ tfplan-preflight knows about 2,900 such constraints and checks them right after 
   shared with [cdk-preflight](https://github.com/badmintoncryer/cdk-preflight). Nearly all carry the error AWS returned when the failing case was deployed.
 - **Stays out of the provider's way.** Checks that your version of the AWS provider already does are skipped.
 
-> **Status: private prototype.** Not released yet.
+> **Status: no release yet.** Until the first one, build it with `cargo build --release`.
 
 ## Install
 
