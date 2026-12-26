@@ -26,7 +26,8 @@ provider_installation {
   direct { exclude = ["*/badmintoncryer/preflight"] }
 }
 EOF
-[ -n "${TF_CLI_CONFIG_FILE:-}" ] || export TF_CLI_CONFIG_FILE="$PWD/cli.tfrc"
+# RC があれば、それを使う（registry につながらない環境で、手元の置き場を使うため）
+export TF_CLI_CONFIG_FILE="${RC:-$PWD/cli.tfrc}"
 "$tf" init -input=false > /dev/null
 say() { echo "--- $1"; }
 must() { if ! grep -q "$1" out.txt; then cat out.txt; echo "missing: $1"; exit 1; fi; }
