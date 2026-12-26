@@ -61,7 +61,7 @@ ERROR tests/fixtures/reject/main.tf:132  aws_apigatewayv2_integration.timeout
 
 ERROR tests/fixtures/reject/main.tf:138  aws_sqs_queue.redrive
   maxReceiveCount 5000 is outside 1..1000; CreateQueue fails with "Invalid value for maxReceiveCount: 5000, valid values are from 1 to 1000 both inclusive."
-  fix: Set both deadLetterTargetArn (Fn::GetAtt Queue.Arn) and maxReceiveCount between 1 and 1000
+  fix: Set both deadLetterTargetArn (the arn attribute) and maxReceiveCount between 1 and 1000
   rule: pf-sqs-redrive-policy
 
 ERROR tests/fixtures/reject/main.tf:143  aws_ssm_maintenance_window_target.type

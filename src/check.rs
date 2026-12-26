@@ -187,6 +187,29 @@ fn rename(
     .into_owned()
 }
 
+/// CloudFormation の言い回しを、Terraform の利用者に通じる言葉に直す
+fn wording(s: &str) -> String {
+    static R: OnceLock<Vec<(Regex, &str)>> = OnceLock::new();
+    let rules = R.get_or_init(|| {
+        [
+            (r" ?\(in CDK[^()]*(?:\([^()]*\)[^()]*)*\)", ""),
+            (r"\b(?:Fn::)?GetAtt [A-Z]\w*\.Arn\b", "the arn attribute"),
+            (r"\bRef\b", "id"),
+            (
+                r"\bthe (?:stack|resource handler) fails\b",
+                "the apply fails",
+            ),
+            (r"\b(this|the) stack\b", "$1 configuration"),
+            (r"\bthis template\b", "this configuration"),
+        ]
+        .map(|(re, to)| (Regex::new(re).unwrap(), to))
+        .into()
+    });
+    rules
+        .iter()
+        .fold(s.to_string(), |s, (re, to)| re.replace_all(&s, *to).into())
+}
+
 pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -> Result<Report> {
     let d = data();
     let tree = Tree::load(dir);
@@ -469,7 +492,7 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
             let unsure = is_err && !inf.miss.is_empty() && (!present || near);
             let map = inf.ct.as_ref().map(|c| &d.map[c]);
             let tr = |s: &str| {
-                map.map(|m| rename(s, m, &inf.src, &names))
+                map.map(|m| wording(&rename(s, m, &inf.src, &names)))
                     .unwrap_or_else(|| s.to_string())
             };
             rep.findings.push(Finding {
@@ -494,6 +517,25 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terraform_wording() {
+        for (from, to) in [
+            (
+                "List the queues with Ref (the queue URL), not Fn::GetAtt Queue.Arn",
+                "List the queues with id (the queue URL), not the arn attribute",
+            ),
+            (
+                "Use \"integrations/<id>\" (in CDK/CloudFormation: Fn::Join over the Integration's Ref)",
+                "Use \"integrations/<id>\"",
+            ),
+            ("the stack fails with \"x\"", "the apply fails with \"x\""),
+            ("the stack deploys to %s", "the configuration deploys to %s"),
+            ("the launch template sets it", "the launch template sets it"),
+        ] {
+            assert_eq!(wording(from), to);
+        }
+    }
 
     /// 埋め込んだルールが、サービスごとにすべてエンジンに読み込めること
     #[test]

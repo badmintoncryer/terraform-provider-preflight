@@ -28,8 +28,8 @@ tfplan-preflight knows about 2,900 such constraints and checks them right after 
 ## Install
 
 Download the archive for your platform from [Releases](https://github.com/badmintoncryer/tfplan-preflight/releases) and put
-`tfplan-preflight` on your `PATH`. There are builds for Linux and macOS (x86_64, arm64) and Windows (x86_64). It needs `terraform` 1.0
-or later on the `PATH`, and nothing else.
+`tfplan-preflight` on your `PATH`. There are builds for Linux and macOS (x86_64, arm64) and Windows (x86_64). It needs
+`terraform` on the `PATH` (tested with Terraform 1.17 and AWS provider 6.75), and nothing else.
 
 ## Use
 
