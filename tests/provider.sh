@@ -17,13 +17,14 @@ for host in registry.terraform.io registry.opentofu.org; do
 done
 cd "$work"
 mirror="$work/mirror"; if [ "$os" = windows ]; then mirror="$(cygpath -m "$mirror")"; fi
+ours='"registry.terraform.io/badmintoncryer/preflight", "registry.opentofu.org/badmintoncryer/preflight"'
 cat > cli.tfrc <<EOF
 provider_installation {
   filesystem_mirror {
     path    = "$mirror"
-    include = ["*/badmintoncryer/preflight"]
+    include = [$ours]
   }
-  direct { exclude = ["*/badmintoncryer/preflight"] }
+  direct { exclude = [$ours] }
 }
 EOF
 # RC があれば、それを使う（registry につながらない環境で、手元の置き場を使うため）
