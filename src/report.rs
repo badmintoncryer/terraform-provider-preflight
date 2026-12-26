@@ -33,6 +33,29 @@ pub struct Report {
     pub opaque: Vec<(String, Vec<String>)>,
 }
 
+/// 単語の間で折り返す
+fn fold(s: &str, width: usize) -> String {
+    let mut out = String::new();
+    for line in s.lines() {
+        let mut n = 0;
+        for w in line.split(' ') {
+            let len = w.chars().count();
+            if n > 0 && n + 1 + len > width {
+                out.push('\n');
+                n = 0;
+            } else if n > 0 {
+                out.push(' ');
+                n += 1;
+            }
+            out += w;
+            n += len;
+        }
+        out.push('\n');
+    }
+    out.pop();
+    out
+}
+
 impl Report {
     pub fn errors(&self) -> usize {
         self.findings.iter().filter(|f| f.error).count()
@@ -88,7 +111,11 @@ impl Report {
         };
         let mut o = String::new();
         for f in &self.findings {
-            let text = esc(&format!("{}: {}\nfix: {}", f.address, f.message, f.fix));
+            // GitHub は注釈の長い行を折り返さず、右が切れる
+            let text = esc(&fold(
+                &format!("{}: {}\nfix: {}", f.address, f.message, f.fix),
+                90,
+            ));
             let _ = writeln!(
                 o,
                 "::{} file={},line={},title={}::{text}",
