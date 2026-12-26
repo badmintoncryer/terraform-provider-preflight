@@ -1,0 +1,10 @@
+
+ERROR tests/fixtures/references/main.tf:24  aws_sqs_queue_policy.arn
+  Queues entry is the queue ARN (Fn::GetAtt Queue.Arn) but QueuePolicy expects the queue URL; the resource handler fails with "The address arn:aws:sqs:... is not valid for this endpoint."
+  fix: List the queues with Ref (the queue URL), not Fn::GetAtt Queue.Arn
+  rule: pf-sqs-queue-policy-queues
+
+3 resources, 28 rules checked: 1 errors, 0 warnings
+not checked: aws_sqs_queue_policy.arn policy (unknown until apply)
+not checked: aws_sqs_queue_policy.url policy (unknown until apply)
+6 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

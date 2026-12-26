@@ -459,7 +459,11 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
             }
             let present = inf.ct.is_none()
                 || !ps.is_empty()
-                    && cur.is_some_and(|c| !(c.is_object() || c.is_array()) || ps.len() <= 1);
+                    && cur.is_some_and(|c| {
+                        (convert::is_fn(c) && *c != convert::unknown())
+                            || !(c.is_object() || c.is_array())
+                            || ps.len() <= 1
+                    });
             let near = inf.miss.iter().any(|m| m.split('.').next() == Some(&top));
             let is_err = matches!(x.severity, Severity::Error | Severity::Fatal);
             let unsure = is_err && !inf.miss.is_empty() && (!present || near);
