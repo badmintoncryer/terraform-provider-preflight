@@ -99,7 +99,7 @@ The same binary also works on its own, for CI without the provider or for a plan
 
 ### Install
 
-Download the archive for your platform from [Releases](https://github.com/badmintoncryer/tf-preflight/releases) and put
+Download the archive for your platform from [Releases](https://github.com/badmintoncryer/terraform-provider-preflight/releases) and put
 `tfpf` on your `PATH`. There are builds for Linux and macOS (x86_64, arm64) and Windows (x86_64). It needs
 `terraform` on the `PATH` (tested with Terraform 1.17 and AWS provider 6.75), and nothing else.
 
@@ -124,7 +124,7 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
-- uses: badmintoncryer/tf-preflight@v0.1.0
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.0
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with

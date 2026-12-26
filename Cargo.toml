@@ -5,7 +5,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Catch Terraform AWS configurations that pass plan but fail at apply"
 license = "Apache-2.0"
-repository = "https://github.com/badmintoncryer/tf-preflight"
+repository = "https://github.com/badmintoncryer/terraform-provider-preflight"
 include = ["/src", "/data", "/README.md", "/LICENSE"]
 # Prevents an accidental cargo publish until the project is ready for it
 publish = false
