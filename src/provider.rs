@@ -296,7 +296,15 @@ fn plan_again() -> Result<Option<Value>> {
                  Pass it with -var, a .tfvars file or TF_VAR_… to have this configuration checked."
             );
         }
-        bail!("terraform plan failed when it was run again for the check:\n{text}");
+        // 同じエラーは、親の plan がそのまま全文を出す
+        let first = text
+            .lines()
+            .find(|l| l.starts_with("Error"))
+            .unwrap_or("no message")
+            .to_string();
+        bail!(
+            "terraform plan failed when it was run again for the check. Fix this first:\n{first}"
+        );
     }
     terraform_json(terraform(exe), Path::new("."), &file).map(Some)
 }

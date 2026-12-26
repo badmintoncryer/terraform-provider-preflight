@@ -2,22 +2,37 @@
 
 For the Terraform AWS provider: catch settings that pass `terraform plan` but that AWS rejects at `terraform apply`.
 
+Add three lines to your configuration, run `terraform init` once, and keep using Terraform as you do now:
+
+```hcl
+terraform {
+  required_providers {
+    preflight = { source = "badmintoncryer/preflight" }
+  }
+}
+
+data "preflight_check" "this" {}
+```
+
 ```console
-$ tfpf
-...the usual terraform plan output...
+$ terraform apply
+...
+Plan: 2 to add, 0 to change, 0 to destroy.
 
-ERROR main.tf:20  aws_lb_target_group.app
-  health_check.timeout 20 is not smaller than health_check.interval 10
-  fix: Keep the timeout strictly below the interval
-  rule: pf-elbv2-hc-timeout-interval
+Error: aws_lb_target_group.app: health_check.timeout 20 is not smaller than health_check.interval 10
 
-3 resources, 53 rules checked: 1 errors, 0 warnings
+main.tf line 30:
+    30: timeout  = 20
+
+Fix: Keep the timeout strictly below the interval
+Rule: pf-elbv2-hc-timeout-interval
 ```
 
 `terraform plan` accepts that target group. AWS rejects it in the middle of the apply, when other resources are already created.
 tf-preflight knows about 2,900 such constraints and checks them right after the plan.
 
-- **Nothing to set up.** One binary. No rules to write, no plugin, no account, no extra AWS permissions.
+- **No new command.** Everyone who runs `terraform plan` or `terraform apply` on the configuration gets the check, CI included.
+- **Nothing to set up.** No rules to write, no account, no extra AWS permissions.
 - **Points at your code.** Findings name the Terraform attribute, the file and the line, also through modules, `for_each` and `dynamic`.
 - **Backed by real deployments.** Rules come from [aws-preflight-rules](https://github.com/badmintoncryer/aws-preflight-rules),
   shared with [cdk-preflight](https://github.com/badmintoncryer/cdk-preflight). Nearly all carry the error AWS returned when the failing case was deployed.
@@ -25,13 +40,36 @@ tf-preflight knows about 2,900 such constraints and checks them right after the 
 
 > **Status: no release yet.** Until the first one, build it with `cargo build --release`.
 
-## Install
+## Settings
+
+```hcl
+data "preflight_check" "this" {
+  exclude = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
+  enforce = false                              # report as warnings, do not stop
+}
+```
+
+New rules can stop a run after an upgrade. `terraform init` pins the version in `.terraform.lock.hcl`, so that happens only when you
+upgrade on purpose.
+
+How it works: the check runs your `terraform plan` a second time, without the state lock and without refreshing, and applies the rules
+to the result. That adds 5 to 7 seconds. Things to know:
+
+- A variable that you type at the prompt cannot be passed on. You get a warning that nothing was checked. Use `-var`, a `.tfvars` file or `TF_VAR_...`.
+- With `-target`, Terraform leaves the check out, so nothing is checked.
+- Destroy plans are not checked.
+
+## As a command
+
+The same binary also works on its own, for CI without the provider or for a plan that you already have.
+
+### Install
 
 Download the archive for your platform from [Releases](https://github.com/badmintoncryer/tf-preflight/releases) and put
 `tfpf` on your `PATH`. There are builds for Linux and macOS (x86_64, arm64) and Windows (x86_64). It needs
 `terraform` on the `PATH` (tested with Terraform 1.17 and AWS provider 6.75), and nothing else.
 
-## Use
+### Use
 
 Run it where you would run `terraform plan`. Everything after `--` goes to `terraform plan`.
 
@@ -45,7 +83,7 @@ $ tfpf --format json               # for other tools
 The exit code is 0 when nothing is wrong, 1 when there are errors, and 2 when the check could not run.
 Without `-out`, the plan is kept in `.terraform/tf-preflight.tfplan`, so the `terraform apply` command that Terraform prints works as is.
 
-## GitHub Actions
+### GitHub Actions
 
 Findings show up as annotations on the lines of the pull request, and as a table on the run's summary page.
 
@@ -59,7 +97,7 @@ It runs `terraform plan`, so give the job the credentials that plan needs. If an
 `plan: tfplan` and no plan is run. The other inputs are `working-directory`, `plan-args`, `exclude`, `enforce` and `version`;
 see [action.yml](action.yml). The tag you pin is the version that runs.
 
-## Settings
+### Settings file
 
 New rules stop the run as soon as you upgrade. If you do not want that surprise in CI, pin the version.
 `.tf-preflight.hcl`, next to your configuration:
