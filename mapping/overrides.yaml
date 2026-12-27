@@ -478,6 +478,14 @@ AWS::KMS::Key:
     - to: KeyPolicy
       from: policy
       as: string -> whole:json
+    - to: KeyPolicy
+      from: +pol[0].policy
+      as: string -> whole:json
+  merge:
+    - resource: aws_kms_key_policy
+      link: key_id
+      as: pol
+      one: true
 AWS::Kinesis::ResourcePolicy:
   resource: aws_kinesis_resource_policy
 AWS::KinesisAnalyticsV2::ApplicationOutput:

@@ -4920,7 +4920,7 @@
    {"c":"TargetKeyId","t":"target_key_id","ck":"string","tk":"string","how":"exact"},
    {"c":"AliasName","t":"name","ck":"string","tk":"string","how":"stripped"}
  ]},
- "AWS::KMS::Key": {"tf":"aws_kms_key","how":"auto","pairs":[
+ "AWS::KMS::Key": {"tf":"aws_kms_key","how":"auto","children":[{"t":"aws_kms_key_policy","link":"key_id","as":"pol","one":true}],"pairs":[
    {"c":"MultiRegion","t":"multi_region","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
    {"c":"BypassPolicyLockoutSafetyCheck","t":"bypass_policy_lockout_safety_check","ck":"boolean","tk":"bool","how":"exact"},
@@ -4930,7 +4930,8 @@
    {"c":"RotationPeriodInDays","t":"rotation_period_in_days","ck":"integer","tk":"number","how":"exact"},
    {"c":"PendingWindowInDays","t":"deletion_window_in_days","how":"manual"},
    {"c":"KeySpec","t":"customer_master_key_spec","how":"manual"},
-   {"c":"KeyPolicy","t":"policy","ck":"whole:json","tk":"string","how":"manual"}
+   {"c":"KeyPolicy","t":"policy","ck":"whole:json","tk":"string","how":"manual"},
+   {"c":"KeyPolicy","t":"+pol[0].policy","ck":"whole:json","tk":"string","how":"manual"}
  ]},
  "AWS::KMS::ReplicaKey": {"tf":"aws_kms_replica_key","how":"auto","pairs":[
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},

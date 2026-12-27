@@ -301,6 +301,11 @@ fn sent(ty: &str, vals: &mut Value) {
             v.remove("read_capacity");
             v.remove("write_capacity");
         }
+        "aws_lb_target_group" | "aws_alb_target_group"
+            if !matches!(vals["protocol"].as_str(), Some("TCP" | "TLS")) =>
+        {
+            vals.as_object_mut().unwrap().remove("target_health_state");
+        }
         // A rule with a filter always has a priority
         "aws_s3_bucket_replication_configuration" => {
             for r in vals["rule"].as_array_mut().into_iter().flatten() {
