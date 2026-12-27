@@ -320,6 +320,8 @@ fn pass(
         miss: Vec<String>,
         /// Documents that are written but not known until apply
         unk: Vec<String>,
+        /// Keys inside its documents whose value is not known until apply
+        blank: BTreeSet<String>,
         /// Some of it is not known until apply, and the rules cannot see that
         opaque: bool,
     }
@@ -360,6 +362,7 @@ fn pass(
                 props: Value::Null,
                 miss: vec![],
                 unk: vec![],
+                blank: BTreeSet::new(),
                 opaque: false,
             },
         );
@@ -415,6 +418,7 @@ fn pass(
                 props: o.props,
                 miss,
                 unk: o.unk,
+                blank: o.blank,
                 opaque,
             },
         );
@@ -524,6 +528,27 @@ fn pass(
             // It judges a value that is not known yet
             if x.message.contains(UNKNOWN) {
                 continue;
+            }
+            // Only a public zone cannot be a top-level domain
+            if x.rule_id == "pf-route53-hostedzone-name-tld" && rs[inf.i].vals["vpc"].is_array() {
+                continue;
+            }
+            // A rule may have needed what is not known yet, here or in a resource that this one refers to. Then it says nothing
+            if let Some(reads) = d.reads.get(&x.rule_id) {
+                let several = reads.iter().filter(|w| w.starts_with("AWS::")).count() > 1;
+                let blind = |y: &Info| {
+                    (y.opaque || !reads.is_disjoint(&y.blank))
+                        && y.ct.as_ref().is_some_and(|t| reads.contains(t))
+                };
+                if !reads.is_disjoint(&inf.blank)
+                    || several
+                        && near_by(&props, x.entity.as_ref().map_or("", |e| &e.logical_id))
+                            .iter()
+                            .filter_map(|l| info.get(*l))
+                            .any(blind)
+                {
+                    continue;
+                }
             }
             // One subnet is enough in a Local Zone and on an Outpost
             if x.rule_id == "pf-elbv2-alb-subnet-count" {
@@ -662,20 +687,7 @@ fn pass(
                     });
             let near = inf.miss.iter().any(|m| m.split('.').next() == Some(&top));
             let is_err = matches!(x.severity, Severity::Error | Severity::Fatal);
-            // A rule about how resources fit together may have needed the part of the other one that is not known yet
-            let blind = || {
-                let reads = d.reads.get(&x.rule_id);
-                near_by(&props, x.entity.as_ref().map_or("", |e| &e.logical_id))
-                    .iter()
-                    .filter_map(|l| info.get(*l))
-                    .any(|y| {
-                        y.opaque
-                            && y.ct
-                                .as_ref()
-                                .is_some_and(|t| reads.is_some_and(|r| r.contains(t)))
-                    })
-            };
-            let unsure = is_err && (!inf.miss.is_empty() && (!present || near) || blind());
+            let unsure = is_err && !inf.miss.is_empty() && (!present || near);
             let map = inf.ct.as_ref().map(|c| &d.map[c]);
             let tr = |s: &str| {
                 map.map(|m| wording(&rename(s, m, &inf.src, &names)))

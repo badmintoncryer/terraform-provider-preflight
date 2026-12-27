@@ -79,15 +79,17 @@ const alone = (rego) => {
   }
   return out;
 };
-/** The CloudFormation types that a rule looks at, through helpers as well. Only when there is more than one */
+/** What a rule looks at, through helpers as well: CloudFormation types and the names of properties */
 const every = new Map([...helpers]);
 for (const l of bundle.libs) for (const [n, c] of chunks(l.rego)) every.set(n, [...(every.get(n) ?? []), c]);
 const reads = (rego) => {
-  const types = new Set();
+  const words = new Set();
   const seen = new Set();
   const look = (text) => {
     const code = text.replace(/#.*$/gm, '');
-    for (const [, t] of code.matchAll(/"(AWS::\w+::\w+)"/g)) types.add(t);
+    for (const [, t] of code.matchAll(/"([\w.:%[\]]+)"/g))
+      for (const w of t.startsWith('AWS::') ? [t] : t.split('.')) if (/^[A-Za-z][\w:]+$/.test(w)) words.add(w);
+    for (const [, w] of code.matchAll(/\.([A-Z]\w+)/g)) words.add(w);
     for (const [n] of code.matchAll(/\b_pf_\w+/g)) {
       if (seen.has(n)) continue;
       seen.add(n);
@@ -95,7 +97,7 @@ const reads = (rego) => {
     }
   };
   look(body(rego));
-  return types.size > 1 ? [...types].sort() : undefined;
+  return [...words].filter((w) => !w.startsWith('pf_')).sort();
 };
 const data = {
   rulesVersion: bundle.version,

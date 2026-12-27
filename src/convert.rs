@@ -1,6 +1,6 @@
 //! Turns Terraform values into the shape of CloudFormation, following the mapping
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum K {
@@ -310,6 +310,24 @@ pub struct Out {
     pub props: Value,
     pub src: BTreeMap<String, String>,
     pub unk: Vec<String>,
+    /// The keys inside documents whose value is not known until apply
+    pub blank: BTreeSet<String>,
+}
+/// The keys whose value is unknown, in a document that may be text
+fn blanks(v: &Value, key: &str, out: &mut BTreeSet<String>) {
+    match v {
+        _ if *v == unknown() => {
+            out.insert(key.into());
+        }
+        Value::String(s) if s.contains(UNKNOWN) => {
+            if let Ok(x) = serde_json::from_str(s) {
+                blanks(&x, key, out)
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| blanks(x, key, out)),
+        Value::Object(o) => o.iter().for_each(|(k, x)| blanks(x, k, out)),
+        _ => {}
+    }
 }
 
 /// The provider keeps some flags and numbers as strings
@@ -323,6 +341,7 @@ fn typed(ck: &str, s: &str) -> Option<Value> {
 
 pub fn to_cfn(m: &Value, vals: &Value) -> Out {
     let (mut props, mut src, mut unk) = (json!({}), BTreeMap::new(), vec![]);
+    let mut blank = BTreeSet::new();
     let pairs: Vec<(Vec<Seg>, Vec<Seg>, &Value)> = m["pairs"]
         .as_array()
         .unwrap()
@@ -345,6 +364,8 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
         walk(vals, ts, &mut vec![], false, &mut hits);
         for (idx, v) in hits {
             let mut v = v.clone();
+            // Only what is inside a document. The rules know an unknown value elsewhere
+            let plain = !v.as_str().is_some_and(|s| s.contains(UNKNOWN));
             let whole = ck.starts_with("whole:");
             if ck == "tags" && v.is_object() && !is_fn(&v) {
                 v = Value::Array(
@@ -355,7 +376,7 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
                         .collect(),
                 );
             } else if (whole || ck == "json") && tk == "string" && is_fn(&v)
-                || v == unknown() && (ck == "json" || p.get("doc").is_some())
+                || v == unknown() && (ck == "json" || ck == "map" || p.get("doc").is_some())
             {
                 unk.push(t.to_string());
                 continue;
@@ -385,6 +406,9 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
                 if let Some(x) = mp.get(&k) {
                     v = x.clone()
                 }
+            }
+            if !plain {
+                blanks(&v, &cs[cs.len() - 1].n, &mut blank);
             }
             set(&mut props, cs, &idx, v);
             src.insert(
@@ -458,6 +482,7 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
         props: clean(props),
         src,
         unk,
+        blank,
     }
 }
 

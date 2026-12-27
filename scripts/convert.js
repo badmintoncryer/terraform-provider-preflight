@@ -212,7 +212,7 @@ function toCfn(ct, m, vals, opt = {}) {
       if (p.ck === 'tags' && isObj(v) && !isFn(v)) v = Object.entries(v).map(([Key, Value]) => ({ Key, Value }));
       else if (
         (p.ck && (p.ck.startsWith('whole:') || p.ck === 'json') && p.tk === 'string' && isFn(v)) ||
-        (v && v.Ref === 'TfUnknown' && (p.ck === 'json' || p.doc))
+        (v && v.Ref === 'TfUnknown' && (p.ck === 'json' || p.ck === 'map' || p.doc))
       ) {
         (opt.unk = opt.unk || []).push(p.t);
         continue;

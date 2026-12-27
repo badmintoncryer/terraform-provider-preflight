@@ -9,7 +9,7 @@ pub struct Data {
     pub rules_version: String,
     pub rules: Vec<Value>,
     pub libs: Vec<(String, String)>,
-    /// Rule -> the CloudFormation types that it or its helpers look at
+    /// Rule -> the CloudFormation types and the property names that it or its helpers look at
     pub reads: BTreeMap<String, BTreeSet<String>>,
     pub map: BTreeMap<String, Value>,
     pub provider: Value,
