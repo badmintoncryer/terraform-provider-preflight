@@ -19,16 +19,13 @@ dir="$(mktemp -d "$RUNNER_TEMP/tf-preflight.XXXXXX")"
 file="tf-preflight-$target.tar.gz"
 if [ -n "${TF_PREFLIGHT_DIST:-}" ]; then
   # For testing before a release: use a binary that was built locally
-  cp "$TF_PREFLIGHT_DIST/$file" "$TF_PREFLIGHT_DIST/SHA256SUMS" "$dir"
+  cp "$TF_PREFLIGHT_DIST/$file" "$dir"
 else
-  gh release download ${version:+"v$version"} --repo "$ACTION_REPO" --dir "$dir" --pattern "$file" --pattern SHA256SUMS
+  gh release download ${version:+"v$version"} --repo "$ACTION_REPO" --dir "$dir" --pattern "$file"
+  # Only runs what the release workflow of this repository built. Releases before 0.1.2 have no attestation
+  gh attestation verify "$dir/$file" --repo "$ACTION_REPO" --signer-workflow "$ACTION_REPO/.github/workflows/release.yml"
 fi
-(
-  cd "$dir"
-  grep " $file\$" SHA256SUMS > sum
-  if command -v sha256sum > /dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi
-  tar -xzf "$file"
-)
+(cd "$dir" && tar -xzf "$file")
 
 args=(--format github -C "$IN_DIR")
 [ -n "$IN_PLAN" ] && args+=(--plan "$IN_PLAN")

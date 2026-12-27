@@ -104,6 +104,14 @@ Download the archive for your platform from [Releases](https://github.com/badmin
 `tfpf` on your `PATH`. There are builds for Linux and macOS (x86_64, arm64) and Windows (x86_64). It needs
 `terraform` on the `PATH` (tested with Terraform 1.17 and AWS provider 6.75), and nothing else.
 
+Every file of a release is attested. To check that yours was built by this repository's release workflow:
+
+```console
+$ gh attestation verify tf-preflight-x86_64-unknown-linux-musl.tar.gz --repo badmintoncryer/terraform-provider-preflight
+```
+
+The [action](#github-actions) does this on every run.
+
 ### Use
 
 Run it where you would run `terraform plan`. Everything after `--` goes to `terraform plan`.
@@ -125,7 +133,7 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
-- uses: badmintoncryer/terraform-provider-preflight@v0.1.1
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.2
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
@@ -138,7 +146,7 @@ see [action.yml](action.yml). The tag you pin is the version that runs.
 version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
-required_version = "0.1.1"                            # refuse to run with any other version
+required_version = "0.1.2"                            # refuse to run with any other version
 exclude          = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
 enforce          = false                              # report only, always exit 0
 ```
