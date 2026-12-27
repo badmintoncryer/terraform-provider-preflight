@@ -36,3 +36,29 @@ jobs:
           gh release verify v0.1.2 -R "$GITHUB_REPOSITORY" || true
         env:
           GH_TOKEN: ${{ github.token }}
+  # The file that the Registry hands out, as a provider in terraform plan and apply
+  provider:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, zip: linux_amd64 }
+          - { os: ubuntu-24.04-arm, zip: linux_arm64 }
+          - { os: macos-latest, zip: darwin_arm64 }
+          - { os: windows-latest, zip: windows_amd64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { ref: da825251a47aa9dbcbedef7ea67323a4b6a0897c, persist-credentials: false }
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with: { terraform_wrapper: false }
+      - run: |
+          gh release download v0.1.2 -R "$GITHUB_REPOSITORY" -D d -p '*_${{ matrix.zip }}.zip'
+          unzip -q d/*.zip -d d
+          tests/provider.sh "$(ls d/terraform-provider-preflight_v*)"
+        env:
+          GH_TOKEN: ${{ github.token }}
