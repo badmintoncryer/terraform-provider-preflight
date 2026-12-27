@@ -1,0 +1,13 @@
+
+ERROR tests/fixtures/computed/main.tf:70  aws_eks_node_group.missing
+  LaunchTemplate names neither Id nor Name ("Either a launch template ID or a launch template name must be specified in the request.")
+  fix: Add the launch template's Id or Name
+  rule: pf-eks-nodegroup-lt-id-or-name-required
+
+ERROR tests/fixtures/computed/main.tf:84  aws_eks_node_group.missing_dynamic
+  LaunchTemplate names neither Id nor Name ("Either a launch template ID or a launch template name must be specified in the request.")
+  fix: Add the launch template's Id or Name
+  rule: pf-eks-nodegroup-lt-id-or-name-required
+
+5 resources, 31 rules checked: 2 errors, 0 warnings
+7 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

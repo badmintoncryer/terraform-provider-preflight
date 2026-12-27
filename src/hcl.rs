@@ -132,6 +132,15 @@ fn dynamic<'a>(b: &'a Body, name: &str) -> Option<&'a Block> {
     b.get_blocks("dynamic")
         .find(|d| d.labels.first().is_some_and(|l| l.as_str() == name))
 }
+/// What a dynamic block writes in each block that it makes. None when plain blocks of the same name stand next to it
+pub fn content<'a>(b: &'a Body, name: &str) -> Option<&'a Body> {
+    let mut all = b
+        .get_blocks("dynamic")
+        .filter(|d| d.labels.first().is_some_and(|l| l.as_str() == name));
+    let d = all.next().filter(|_| b.get_blocks(name).next().is_none())?;
+    all.next().is_none().then_some(())?;
+    d.body.get_blocks("content").next().map(|c| &c.body)
+}
 
 /// Whether a `# tfpf:ignore <rule id>` comment covers this finding. It counts on the line itself, in the comment lines
 /// right above it, and right above the resource, where it covers the whole resource.

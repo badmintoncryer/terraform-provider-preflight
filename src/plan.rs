@@ -125,8 +125,13 @@ impl Resolver<'_> {
                 if a.is_null() && ex.is_none() && !at.0.is_empty() && block {
                     self.vague.borrow_mut().push(path.clone());
                 }
-                // Expressions inside a dynamic block are not in the plan. An attribute that the provider does not decide was written
-                if e.is_some() || !block && !at.1.contains(&path) {
+                // Expressions inside a dynamic block are not in the plan. An attribute that the provider does not decide was written,
+                // and for the others the source says whether they are there. Without the source they may have been written
+                let dynamic = ex.is_none()
+                    && !at.0.is_empty()
+                    && !block
+                    && body.is_none_or(|b| b.has_attribute(k));
+                if e.is_some() || dynamic || !block && !at.1.contains(&path) {
                     let v = self.expr(attr, module, me);
                     // When AWS decides an attribute that is not written, a null variable gives the same "unknown"
                     let maybe = v == unknown() && (block || at.1.contains(&path));
@@ -142,6 +147,7 @@ impl Resolver<'_> {
                     || ul.is_some_and(|u| u.iter().any(Value::is_object))
                 {
                     let bs = body.map(|b| hcl::nested(b, k)).unwrap_or_default();
+                    let content = body.and_then(|b| hcl::content(b, k));
                     let r = l
                         .iter()
                         .enumerate()
@@ -150,7 +156,7 @@ impl Resolver<'_> {
                                 let nb = if bs.len() == l.len() {
                                     Some(&bs[i].body)
                                 } else {
-                                    None
+                                    content
                                 };
                                 let ne = e.and_then(|e| {
                                     if let Some(a) = e.as_array() {

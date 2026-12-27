@@ -69,6 +69,11 @@ fn dynamic_block() {
     snapshot("dynamic", 1);
 }
 
+/// Attributes that AWS may fill in, inside dynamic blocks too. The first two node groups are fine
+#[test]
+fn computed() {
+    snapshot("computed", 1);
+}
 /// A replacement that would fail after the old one is gone, and one where the old one stays
 #[test]
 fn replace() {

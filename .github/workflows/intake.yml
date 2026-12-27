@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      changed: ${{ steps.diff.outputs.changed }}
+      changed: ${{ steps.diff.outputs.changed || steps.corpus.outputs.changed }}
       rules: ${{ steps.rules.outputs.sha }}
     steps:
       - uses: actions/checkout@v6
@@ -69,26 +69,31 @@ jobs:
         env:
           RULES: ${{ github.workspace }}/.rules
       - id: diff
-        run: git diff --quiet -- mapping data || echo "changed=true" >> "$GITHUB_OUTPUT"
+        run: |
+          git diff --quiet -- mapping data || echo "changed=true" >> "$GITHUB_OUTPUT"
+          # Started by hand, it runs the checks even when no rule changed, for a change of the tool itself
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! git diff --quiet -- mapping data; then echo "check=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/download-artifact@v7
-        if: steps.diff.outputs.changed == 'true'
+        if: steps.diff.outputs.check == 'true'
         with:
           name: plans
           path: plans
       # Rules that stop a module which is known to be fine are held back, and the rest goes on
       - name: no new false positives
-        if: steps.diff.outputs.changed == 'true'
+        id: corpus
+        if: steps.diff.outputs.check == 'true'
         run: |
           cargo build --release --locked
           node scripts/corpus.js plans target/release/tfpf
           node scripts/data.js
+          git diff --quiet -- mapping/held.yaml || echo "changed=true" >> "$GITHUB_OUTPUT"
           node scripts/changes.js | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
         shell: bash
         env:
           RULES: ${{ github.workspace }}/.rules
       - name: the tests pass with the new data
-        if: steps.diff.outputs.changed == 'true'
+        if: steps.diff.outputs.check == 'true'
         run: |
           # Counts and wording may change with the rules. Which rules fire on the examples may not
           UPDATE=1 cargo test --release --locked
@@ -100,7 +105,7 @@ jobs:
         env:
           RULES: ${{ github.workspace }}/.rules
       - uses: actions/upload-artifact@v7
-        if: steps.diff.outputs.changed == 'true'
+        if: steps.diff.outputs.changed == 'true' || steps.corpus.outputs.changed == 'true'
         with:
           name: intake
           path: |
