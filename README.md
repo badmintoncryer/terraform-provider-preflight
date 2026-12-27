@@ -1,4 +1,12 @@
-# tf-preflight
+<p align="center">
+  <img src="https://raw.githubusercontent.com/badmintoncryer/terraform-provider-preflight/main/assets/logo.png" alt="tf-preflight" width="104" height="104">
+</p>
+
+<h1 align="center">tf-preflight</h1>
+
+<p align="center">
+  <strong>Catch settings AWS will reject at <code>terraform plan</code> time.</strong>
+</p>
 
 For AWS on Terraform: find out that AWS will reject a setting **before** the old resource is destroyed, and before the change is merged.
 
