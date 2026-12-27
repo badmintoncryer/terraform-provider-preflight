@@ -21,6 +21,9 @@ use std::{
 
 /// Attributes that the user wrote but the mapping does not have
 fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
+    missing_in(m, vals, cfg, "")
+}
+fn missing_in(m: &Value, vals: &Value, cfg: Option<&Value>, at: &str) -> Vec<String> {
     let strip = |t: &str| t.replace("[]", "").replace("[0]", "");
     let known: BTreeSet<String> = m["pairs"]
         .as_array()
@@ -47,7 +50,7 @@ fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
         _ => &[],
     };
     static IG: OnceLock<Regex> = OnceLock::new();
-    let ig = IG.get_or_init(|| Regex::new(r"^(tags_all|region|timeouts|name_prefix|skip_|force_|wait_for|apply_immediately|id$|lifecycle|depends_on|triggers)").unwrap());
+    let ig = IG.get_or_init(|| Regex::new(r"^(tags_all|region|timeouts|name_prefix|skip_|force_|wait_for|apply_immediately|id$|expected_bucket_owner|lifecycle|depends_on|triggers)").unwrap());
     fn go(
         v: &Value,
         p: &str,
@@ -62,8 +65,12 @@ fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
             } else {
                 format!("{p}.{k}")
             };
+            let own = match q.split_once('.') {
+                Some((a, b)) if a.starts_with('+') => b,
+                _ => &q,
+            };
             if k.starts_with('+')
-                || ig.is_match(&q)
+                || ig.is_match(own)
                 || f.iter().any(|f| q.starts_with(f))
                 || known.contains(&q)
                 || convert::empty(x)
@@ -83,7 +90,7 @@ fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
         }
     }
     let mut out = BTreeSet::new();
-    go(vals, "", &known, ig, f, &mut out);
+    go(vals, at, &known, ig, f, &mut out);
     // Write-only attributes never reach the state, and look empty in a plan
     for k in cfg
         .and_then(|c| c["expressions"].as_object())
@@ -95,6 +102,47 @@ fn missing(m: &Value, vals: &Value, cfg: Option<&Value>) -> Vec<String> {
         }
     }
     out.into_iter().collect()
+}
+/// The logical ids that a value refers to
+fn refs(v: &Value, out: &mut BTreeSet<String>) {
+    match v {
+        Value::Array(a) => a.iter().for_each(|x| refs(x, out)),
+        Value::Object(o) => {
+            if let Some(l) = o.get("Ref").and_then(Value::as_str) {
+                out.insert(l.into());
+            }
+            if let Some(l) = o.get("Fn::GetAtt").and_then(|x| x[0].as_str()) {
+                out.insert(l.into());
+            }
+            o.values().for_each(|x| refs(x, out))
+        }
+        _ => {}
+    }
+}
+/// The resources that one refers to or that refer to it, and those that share such a resource with it
+fn near_by<'a>(props: &'a BTreeMap<String, BTreeSet<String>>, l: &str) -> BTreeSet<&'a str> {
+    let hop = |from: &BTreeSet<&'a str>| {
+        let mut to = from.clone();
+        for (a, bs) in props {
+            for b in bs {
+                if from.contains(a.as_str()) {
+                    to.insert(b);
+                }
+                if from.contains(b.as_str()) {
+                    to.insert(a);
+                }
+            }
+        }
+        to
+    };
+    let start = props
+        .keys()
+        .filter(|k| *k == l)
+        .map(String::as_str)
+        .collect();
+    let mut all = hop(&hop(&start));
+    all.retain(|x| *x != l);
+    all
 }
 /// The provider's version, from .terraform.lock.hcl
 fn provider_version(dir: &Path) -> Option<Vec<u64>> {
@@ -252,6 +300,8 @@ fn pass(
         src: BTreeMap<String, String>,
         props: Value,
         miss: Vec<String>,
+        /// Some of it is not known until apply, and the rules cannot see that
+        opaque: bool,
     }
     let mut info: HashMap<String, Info> = HashMap::new();
     let mut names = HashMap::new();
@@ -288,6 +338,7 @@ fn pass(
                 src: BTreeMap::new(),
                 props: Value::Null,
                 miss: vec![],
+                opaque: false,
             },
         );
         let best = inv.get(r.ty).and_then(|l| {
@@ -310,8 +361,23 @@ fn pass(
         if !o.unk.is_empty() {
             rep.opaque.push((r.addr.into(), o.unk.clone()))
         }
+        let opaque = !o.unk.is_empty() || !r.vague.is_empty();
         miss.extend(o.unk);
         miss.extend(r.vague.iter().cloned());
+        // The same for the separate resources that were brought into this one
+        for (key, k) in &r.kids {
+            let link = m["children"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|c| c["as"].as_str() == key.strip_prefix('+'))
+                .find_map(|c| c["link"].as_str())
+                .unwrap_or("");
+            let link = format!("{key}.{link}");
+            let mut l = missing_in(m, &rs[*k].vals, rs[*k].cfg, key);
+            l.retain(|x| *x != link);
+            miss.extend(l)
+        }
         types.insert(ct.to_string());
         doc.insert(id(i), json!({"Type": ct, "Properties": o.props}));
         info.insert(
@@ -322,9 +388,20 @@ fn pass(
                 src: o.src,
                 props: o.props,
                 miss,
+                opaque,
             },
         );
     }
+    // Which resource refers to which
+    let props: BTreeMap<String, BTreeSet<String>> = info
+        .iter()
+        .filter(|(_, i)| i.ct.is_some())
+        .map(|(l, i)| {
+            let mut to = BTreeSet::new();
+            refs(&i.props, &mut to);
+            (l.clone(), to)
+        })
+        .collect();
     // Load only the rules about types that occur
     let pv = provider_version(dir);
     let touches = |r: &Value| {
@@ -522,7 +599,20 @@ fn pass(
                     });
             let near = inf.miss.iter().any(|m| m.split('.').next() == Some(&top));
             let is_err = matches!(x.severity, Severity::Error | Severity::Fatal);
-            let unsure = is_err && !inf.miss.is_empty() && (!present || near);
+            // A rule about how resources fit together may have needed the part of the other one that is not known yet
+            let blind = || {
+                let reads = d.reads.get(&x.rule_id);
+                near_by(&props, x.entity.as_ref().map_or("", |e| &e.logical_id))
+                    .iter()
+                    .filter_map(|l| info.get(*l))
+                    .any(|y| {
+                        y.opaque
+                            && y.ct
+                                .as_ref()
+                                .is_some_and(|t| reads.is_some_and(|r| r.contains(t)))
+                    })
+            };
+            let unsure = is_err && (!inf.miss.is_empty() && (!present || near) || blind());
             let map = inf.ct.as_ref().map(|c| &d.map[c]);
             let tr = |s: &str| {
                 map.map(|m| wording(&rename(s, m, &inf.src, &names)))

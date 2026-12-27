@@ -115,6 +115,7 @@ function tleaves(b, pre = []) {
   const o = [];
   for (const [k, a] of Object.entries(b.attributes || {})) {
     if (!a.optional && !a.required) continue;
+    if (k === 'id' && !pre.length && a.computed) continue; // what Terraform makes up, not a setting
     if (a.nested_type) {
       const l = ['list', 'set'].includes(a.nested_type.nesting_mode);
       o.push(...tleaves(a.nested_type, [...pre, { n: k, l }]));

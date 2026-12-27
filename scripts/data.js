@@ -73,6 +73,24 @@ const alone = (rego) => {
   }
   return out;
 };
+/** The CloudFormation types that a rule looks at, through helpers as well. Only when there is more than one */
+const every = new Map([...helpers]);
+for (const l of bundle.libs) for (const [n, c] of chunks(l.rego)) every.set(n, [...(every.get(n) ?? []), c]);
+const reads = (rego) => {
+  const types = new Set();
+  const seen = new Set();
+  const look = (text) => {
+    const code = text.replace(/#.*$/gm, '');
+    for (const [, t] of code.matchAll(/"(AWS::\w+::\w+)"/g)) types.add(t);
+    for (const [n] of code.matchAll(/\b_pf_\w+/g)) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      for (const c of every.get(n) ?? []) look(c);
+    }
+  };
+  look(body(rego));
+  return types.size > 1 ? [...types].sort() : undefined;
+};
 const data = {
   rulesVersion: bundle.version,
   libs: bundle.libs.map((l) => [l.name, l.rego]),
@@ -81,6 +99,7 @@ const data = {
     service: r.service,
     types: r.resourceTypes,
     on: usable.has(r.id),
+    reads: usable.has(r.id) ? reads(r.rego) : undefined,
     rego: usable.has(r.id) ? alone(r.rego) : undefined,
   })),
   provider: json(mapping('provider.json')),

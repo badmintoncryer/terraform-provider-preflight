@@ -1,0 +1,9 @@
+
+ERROR tests/fixtures/public/main.tf:102  aws_ecs_service.wrong
+  The load balancer targets the container 'web', which the referenced task definition does not declare; CreateService fails with "The container web does not exist in the task definition"
+  fix: Point load_balancer.container_name at a container of the referenced task definition
+  rule: pf-ecs-svc-lb-container-name-missing
+
+17 resources, 392 rules checked: 1 errors, 0 warnings
+no rules yet: aws_cloudfront_origin_access_control
+123 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

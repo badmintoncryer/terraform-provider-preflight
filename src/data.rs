@@ -9,6 +9,8 @@ pub struct Data {
     pub rules_version: String,
     pub rules: Vec<Value>,
     pub libs: Vec<(String, String)>,
+    /// Rule -> the CloudFormation types that it or its helpers look at
+    pub reads: BTreeMap<String, BTreeSet<String>>,
     pub map: BTreeMap<String, Value>,
     pub provider: Value,
     /// Resource type -> attributes whose value the provider or AWS may decide
@@ -21,9 +23,19 @@ pub fn data() -> &'static Data {
             flate2::read::GzDecoder::new(&include_bytes!("../data/data.json.gz")[..]),
         ))
         .expect("embedded data");
+        let reads = v["rules"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|r| {
+                let l = r["reads"].as_array()?.iter().filter_map(|t| t.as_str());
+                Some((r["id"].as_str()?.to_string(), l.map(String::from).collect()))
+            })
+            .collect();
         let arr = |x: Value| if let Value::Array(a) = x { a } else { vec![] };
         Data {
             rules_version: v["rulesVersion"].as_str().unwrap().into(),
+            reads,
             rules: arr(v["rules"].take()),
             libs: arr(v["libs"].take())
                 .into_iter()

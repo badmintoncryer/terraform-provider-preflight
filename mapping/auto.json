@@ -2573,7 +2573,8 @@
    {"c":"BucketNamePrefix","t":"bucket_prefix","ck":"string","tk":"string","how":"loose"},
    {"c":"BucketName","t":"bucket","how":"manual"},
    {"c":"VersioningConfiguration.Status","t":"+ver[0].versioning_configuration[0].status","how":"manual"},
-   {"c":"LifecycleConfiguration.Rules[].ExpirationInDays","t":"+life[0].rule[].expiration[0].days","how":"manual"}
+   {"c":"LifecycleConfiguration.Rules[].ExpirationInDays","t":"+life[0].rule[].expiration[0].days","how":"manual"},
+   {"c":"LifecycleConfiguration.Rules[].ExpiredObjectDeleteMarker","t":"+life[0].rule[].expiration[0].expired_object_delete_marker","how":"manual"}
  ]},
  "AWS::Events::Rule": {"tf":"aws_cloudwatch_event_rule","how":"auto","children":[{"t":"aws_cloudwatch_event_target","link":"rule","as":"target"}],"pairs":[
    {"c":"Targets[].EcsParameters.CapacityProviderStrategy[].Base","t":"+target[].ecs_target[0].capacity_provider_strategy[].base","ck":"integer","tk":"number","how":"sub-exact"},
@@ -2824,7 +2825,7 @@
  ]},
  "AWS::Cognito::UserPoolResourceServer": {"tf":"aws_cognito_resource_server","how":"manual","pairs":[
    {"c":"UserPoolId","t":"user_pool_id","ck":"string","tk":"string","how":"exact"},
-   {"c":"Identifier","t":"id","ck":"string","tk":"string","how":"exact"},
+   {"c":"Identifier","t":"identifier","ck":"string","tk":"string","how":"exact"},
    {"c":"Scopes[].ScopeName","t":"scope[].scope_name","ck":"string","tk":"string","how":"exact"},
    {"c":"Scopes[].ScopeDescription","t":"scope[].scope_description","ck":"string","tk":"string","how":"exact"},
    {"c":"Name","t":"name","ck":"string","tk":"string","how":"exact"}
@@ -3080,6 +3081,7 @@
    {"c":"ServerlessV2ScalingConfiguration.MinCapacity","t":"serverless_v2_scaling_configuration[0].min_capacity","ck":"number","tk":"number","how":"exact"},
    {"c":"ServerlessV2ScalingConfiguration.MaxCapacity","t":"serverless_v2_scaling_configuration[0].max_capacity","ck":"number","tk":"number","how":"exact"},
    {"c":"ManageMasterUserPassword","t":"manage_master_user_password","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"DBClusterIdentifier","t":"cluster_identifier","ck":"string","tk":"string","how":"stripped"},
    {"c":"MasterUserPassword","t":"master_password","how":"manual"},
    {"c":"MasterUsername","t":"master_username","how":"manual"}
  ]},
@@ -5324,6 +5326,7 @@
    {"c":"EnableCloudwatchLogsExports","t":"enable_cloudwatch_logs_exports","ck":"slist","tk":"set","how":"exact"},
    {"c":"GlobalClusterIdentifier","t":"global_cluster_identifier","ck":"string","tk":"string","how":"exact"},
    {"c":"NetworkType","t":"network_type","ck":"string","tk":"string","how":"exact"},
+   {"c":"DBClusterIdentifier","t":"cluster_identifier","ck":"string","tk":"string","how":"stripped"},
    {"c":"DBPort","t":"port","ck":"integer","tk":"number","how":"stripped"},
    {"c":"DBSubnetGroupName","t":"neptune_subnet_group_name","ck":"string","tk":"string","how":"stripped"},
    {"c":"DBClusterParameterGroupName","t":"neptune_cluster_parameter_group_name","ck":"string","tk":"string","how":"stripped"},
@@ -5781,7 +5784,8 @@
    {"c":"EnableGlobalWriteForwarding","t":"enable_global_write_forwarding","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"EnableLocalWriteForwarding","t":"enable_local_write_forwarding","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"EngineLifecycleSupport","t":"engine_lifecycle_support","ck":"string","tk":"string","how":"exact"},
-   {"c":"EnableIAMDatabaseAuthentication","t":"iam_database_authentication_enabled","ck":"boolean","tk":"bool","how":"tokens"}
+   {"c":"EnableIAMDatabaseAuthentication","t":"iam_database_authentication_enabled","ck":"boolean","tk":"bool","how":"tokens"},
+   {"c":"DBClusterIdentifier","t":"cluster_identifier","ck":"string","tk":"string","how":"stripped"}
  ]},
  "AWS::RDS::DBInstance": {"tf":"aws_db_instance","how":"auto","pairs":[
    {"c":"StorageEncrypted","t":"storage_encrypted","ck":"boolean","tk":"bool","how":"exact"},
@@ -5972,8 +5976,7 @@
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
    {"c":"MaxCapacity","t":"max_capacity","ck":"integer","tk":"number","how":"exact"},
    {"c":"PricePerformanceTarget.Level","t":"price_performance_target[0].level","ck":"integer","tk":"number","how":"exact"},
-   {"c":"TrackName","t":"track_name","ck":"string","tk":"string","how":"exact"},
-   {"c":"Workgroup.WorkgroupId","t":"id","ck":"string","tk":"string","how":"stripped"}
+   {"c":"TrackName","t":"track_name","ck":"string","tk":"string","how":"exact"}
  ]},
  "AWS::Route53::RecordSet": {"tf":"aws_route53_record","how":"auto","pairs":[
    {"c":"HealthCheckId","t":"health_check_id","ck":"string","tk":"string","how":"exact"},
@@ -6144,7 +6147,8 @@
    {"c":"StorageLensConfiguration.ExpandedPrefixesDataExport.S3BucketDestination.AccountId","t":"storage_lens_configuration[0].expanded_prefixes_data_export[0].s3_bucket_destination[0].account_id","ck":"string","tk":"string","how":"exact"},
    {"c":"StorageLensConfiguration.ExpandedPrefixesDataExport.S3BucketDestination.Prefix","t":"storage_lens_configuration[0].expanded_prefixes_data_export[0].s3_bucket_destination[0].prefix","ck":"string","tk":"string","how":"exact"},
    {"c":"StorageLensConfiguration.ExpandedPrefixesDataExport.S3BucketDestination.Arn","t":"storage_lens_configuration[0].expanded_prefixes_data_export[0].s3_bucket_destination[0].arn","ck":"string","tk":"string","how":"exact"},
-   {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"}
+   {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
+   {"c":"StorageLensConfiguration.Id","t":"config_id","ck":"string","tk":"string","how":"stripped"}
  ]},
  "AWS::S3Express::DirectoryBucket": {"tf":"aws_s3_directory_bucket","how":"manual","pairs":[
    {"c":"LocationName","t":"location[0].name","ck":"string","tk":"string","how":"exact"},
@@ -6212,8 +6216,7 @@
    {"c":"ExternalSecretRotationRoleArn","t":"external_secret_rotation_role_arn","ck":"string","tk":"string","how":"exact"}
  ]},
  "AWS::SecretsManager::ResourcePolicy": {"tf":"aws_secretsmanager_secret_policy","how":"auto","pairs":[
-   {"c":"BlockPublicPolicy","t":"block_public_policy","ck":"boolean","tk":"bool","how":"exact"},
-   {"c":"SecretId","t":"id","ck":"string","tk":"string","how":"stripped"}
+   {"c":"BlockPublicPolicy","t":"block_public_policy","ck":"boolean","tk":"bool","how":"exact"}
  ]},
  "AWS::ServiceDiscovery::HttpNamespace": {"tf":"aws_service_discovery_http_namespace","how":"auto","pairs":[
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},

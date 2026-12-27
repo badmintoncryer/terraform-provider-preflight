@@ -311,6 +311,15 @@ pub struct Out {
     pub unk: Vec<String>,
 }
 
+/// The provider keeps some flags and numbers as strings
+fn typed(ck: &str, s: &str) -> Option<Value> {
+    match ck {
+        "boolean" => s.parse::<bool>().ok().map(Value::from),
+        "integer" | "number" => s.parse::<i64>().ok().map(Value::from),
+        _ => None,
+    }
+}
+
 pub fn to_cfn(m: &Value, vals: &Value) -> Out {
     let (mut props, mut src, mut unk) = (json!({}), BTreeMap::new(), vec![]);
     let pairs: Vec<(Vec<Seg>, Vec<Seg>, &Value)> = m["pairs"]
@@ -361,6 +370,10 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
                 }
             } else if ck == "slist" && tk == "string" && !is_fn(&v) {
                 v = json!([v])
+            } else if tk == "string"
+                && let Some(x) = v.as_str().and_then(|s| typed(ck, s))
+            {
+                v = x
             } else if let Some(mp) = p.get("map").and_then(Value::as_object) {
                 let k = v
                     .as_str()

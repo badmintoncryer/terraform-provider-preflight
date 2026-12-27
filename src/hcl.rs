@@ -75,6 +75,32 @@ pub fn reference(e: &Expression) -> Option<Reference> {
     Some(r)
 }
 
+/// Whether the expression may come out as null, which means not written
+pub fn nullable(e: &Expression) -> bool {
+    match e {
+        Expression::Null(_) => true,
+        Expression::Parenthesis(p) => nullable(p.inner()),
+        Expression::Conditional(c) => nullable(&c.true_expr) || nullable(&c.false_expr),
+        Expression::FuncCall(f) => {
+            matches!(f.name.name.as_str(), "try" | "lookup" | "element" | "one")
+        }
+        Expression::Variable(_) => true,
+        Expression::Traversal(t) => match &t.expr {
+            Expression::Variable(v) => matches!(
+                v.as_str(),
+                "var" | "local" | "module" | "each" | "self" | "count"
+            ),
+            _ => true,
+        },
+        _ => false,
+    }
+}
+/// The argument of jsonencode(...)
+pub fn json_arg(f: &hcl_edit::expr::FuncCall) -> Option<&Expression> {
+    (f.name.namespace.is_empty() && f.name.name.as_str() == "jsonencode")
+        .then(|| f.args.iter().next())?
+}
+
 impl Tree {
     pub fn load(root: &Path) -> Tree {
         let mut dirs = vec![(String::new(), root.to_path_buf())];

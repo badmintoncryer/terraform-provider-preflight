@@ -2576,6 +2576,7 @@ pf-s3-bucket-name-reserved-suffix
 pf-s3-bucket-namespace-account-regional-name
 pf-s3-lifecycle-abort-mpu-days-positive
 pf-s3-lifecycle-date-midnight-utc
+pf-s3-lifecycle-delete-marker-exclusive
 pf-s3-lifecycle-expiration-positive
 pf-s3-lifecycle-rule-id-duplicate
 pf-s3-lifecycle-rule-no-action
@@ -2597,6 +2598,7 @@ pf-s3-replication-tag-filter-delete-marker
 pf-s3-replication-v1-prefix-overlap
 pf-s3-replication-v1-v2-mixed
 pf-s3-storagelens-buckets-arn
+pf-s3-storagelens-include-empty
 pf-s3-storagelens-include-exclude-exclusive
 pf-s3-storagelens-prefix-delimiter-length
 pf-s3-website-empty-condition

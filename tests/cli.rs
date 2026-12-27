@@ -69,6 +69,11 @@ fn dynamic_block() {
     snapshot("dynamic", 1);
 }
 
+/// Found by running the rules on thousands of public configurations
+#[test]
+fn public() {
+    snapshot("public", 1);
+}
 /// Attributes that AWS may fill in, inside dynamic blocks too. The first two node groups are fine
 #[test]
 fn computed() {

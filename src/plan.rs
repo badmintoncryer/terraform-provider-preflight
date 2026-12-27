@@ -78,6 +78,13 @@ impl Resolver<'_> {
                     })
                     .collect(),
             ),
+            Some(Expression::FuncCall(f)) if hcl::json_arg(f).is_some() => {
+                // Only a part of the document is not known until apply
+                match self.document(hcl::json_arg(f).unwrap(), module, me) {
+                    v if v == unknown() => v,
+                    v => Value::String(v.to_string()),
+                }
+            }
             Some(e) => match hcl::reference(e)
                 .and_then(|r| self.target(&r, module, me).map(|t| (t, r.attr)))
             {
@@ -89,6 +96,34 @@ impl Resolver<'_> {
                 None => unknown(),
             },
             None => unknown(),
+        }
+    }
+    /// The argument of jsonencode. What is not written directly stays unknown
+    fn document(&self, e: &Expression, module: &str, me: &Option<String>) -> Value {
+        match e {
+            Expression::Null(_) => Value::Null,
+            Expression::Bool(b) => json!(*b.value()),
+            Expression::Number(n) => n
+                .value()
+                .to_string()
+                .parse()
+                .map_or(unknown(), Value::Number),
+            Expression::String(s) => json!(s.as_str()),
+            Expression::Parenthesis(p) => self.document(p.inner(), module, me),
+            Expression::Array(a) => a.iter().map(|x| self.document(x, module, me)).collect(),
+            Expression::Object(o) => {
+                let mut m = Map::new();
+                for (k, v) in o.iter() {
+                    let k = match (k.as_ident(), k.as_expr()) {
+                        (Some(i), _) => i.as_str().to_string(),
+                        (_, Some(Expression::String(s))) => s.as_str().to_string(),
+                        _ => return unknown(),
+                    };
+                    m.insert(k, self.document(v.expr(), module, me));
+                }
+                Value::Object(m)
+            }
+            _ => self.expr(Some(e), module, me),
         }
     }
     fn build(
@@ -133,8 +168,9 @@ impl Resolver<'_> {
                     && body.is_none_or(|b| b.has_attribute(k));
                 if e.is_some() || dynamic || !block && !at.1.contains(&path) {
                     let v = self.expr(attr, module, me);
-                    // When AWS decides an attribute that is not written, a null variable gives the same "unknown"
-                    let maybe = v == unknown() && (block || at.1.contains(&path));
+                    // A null variable gives the same "unknown", when AWS decides what is not written or the null comes at apply
+                    let maybe = v == unknown()
+                        && (block || at.1.contains(&path) || attr.is_none_or(hcl::nullable));
                     if !maybe || self.maybe == Maybe::Written {
                         o.insert(k.clone(), v);
                     }

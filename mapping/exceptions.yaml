@@ -11,6 +11,18 @@ off:
   pf-elbv2-tg-attr-dereg-delay-lambda: The provider does not send deregistration_delay when the target is a Lambda function
   pf-s3-bucket-namespace-account-regional-name: In Terraform, a name of the required form can be written directly in bucket
   pf-lambda-url-qualifier-permission-match: Fires when the function also has a permission without a qualifier, which is fine next to one for the alias. AWS does not reject it either
+  # Limits of CloudFormation or its resource handlers, not of the AWS API that the provider calls
+  pf-ssm-parameter-enums: SecureString is only impossible in CloudFormation
+  pf-events-rule-name-duplicate: The provider calls PutRule, which updates a rule of the same name instead of failing
+  pf-cloudfront-origin-config-required: The provider adds an empty s3_origin_config when an origin has none
+  pf-elasticache-replication-group-clusters: Automatic failover is off by default in the provider, and on in CloudFormation
+  pf-networkfirewall-rulegroup-rulegroup-required: The provider also takes the rules as text, in rules
+  pf-scheduler-date-format: The provider takes a date without milliseconds
+  pf-servicediscovery-service-healthcheck-requires-failure-threshold: Only the CloudFormation handler needs it
+  pf-mediaconvert-q-pricingplan-enum: The provider can create a reserved queue
+  pf-mediaconvert-q-reserved-needs-plan: Same as above
+  pf-bedrock-bda-project-blueprint-stage: About blueprints that CloudFormation manages
+  pf-kinesisanalytics-property-value-length: Comes from the schema of CloudFormation, and it is not confirmed that the API refuses it
 
 # The round trip test cannot confirm these. tests/fixtures/reject and accept do, and they failed on AWS as well
 on:

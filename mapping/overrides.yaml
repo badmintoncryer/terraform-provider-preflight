@@ -584,6 +584,7 @@ AWS::S3::Bucket:
     - BucketName <- bucket
     - VersioningConfiguration.Status <- +ver[0].versioning_configuration[0].status
     - LifecycleConfiguration.Rules[].ExpirationInDays <- +life[0].rule[].expiration[0].days
+    - LifecycleConfiguration.Rules[].ExpiredObjectDeleteMarker <- +life[0].rule[].expiration[0].expired_object_delete_marker
   merge:
     - resource: aws_s3_bucket_lifecycle_configuration
       link: bucket

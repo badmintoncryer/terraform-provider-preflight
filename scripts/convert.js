@@ -223,6 +223,8 @@ function toCfn(ct, m, vals, opt = {}) {
         }
         if (p.ck !== 'whole:json') v = recase(v, typeAt(ct, p.c), 1);
       } else if (p.ck === 'slist' && p.tk === 'string' && !isFn(v)) v = [v];
+      else if (p.tk === 'string' && p.ck === 'boolean' && (v === 'true' || v === 'false')) v = v === 'true';
+      else if (p.tk === 'string' && ['integer', 'number'].includes(p.ck) && /^[-+]?\d+$/.test(v)) v = Number(v);
       else if (p.map) v = p.map[v] ?? v;
       else if (p.scale && typeof v === 'number') v = v * p.scale;
       else if (p.neg && typeof v === 'boolean') v = !v;
