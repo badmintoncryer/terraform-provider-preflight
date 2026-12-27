@@ -1,0 +1,65 @@
+# Runs the rules on public Terraform configurations, to find false positives. Only on this branch: it runs code of other people,
+# so it must not be able to touch the caches that main and the releases use.
+name: survey
+on:
+  push:
+    branches: [survey]
+permissions:
+  contents: read
+concurrency:
+  group: survey
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked && cp target/release/tfpf survey/ && cp tests/corpus/fake-aws.py survey/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: survey
+          path: survey
+          retention-days: 1
+  run:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    # No token at all in the place that runs what others wrote
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: survey
+          path: survey
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      # A user without rights: no sudo, no docker, nothing of the runner readable. plan.sh also takes the network away
+      - name: survey
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          sudo useradd -m surveyor
+          sudo cp -r survey /opt/survey && sudo chmod -R a+rX /opt/survey && sudo chmod a+x /opt/survey/tfpf /opt/survey/plan.sh
+          sudo cp "$(command -v terraform)" /usr/local/bin/terraform
+          chmod o-rwx "$HOME"
+          . /opt/survey/settings
+          sudo -u surveyor env -i HOME=/home/surveyor PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 SURVEY_MINUTES="$MINUTES" SAMPLE="$SAMPLE" \
+            python3 /opt/survey/survey.py /opt/survey/repos.json "$SHARD" "$SHARDS" /opt/survey/tfpf /home/surveyor/out.jsonl | awk 'NR % 10 == 0'
+      # The log is public. Who made which mistake is not for everyone to read, so the results are encrypted for the maintainer
+      - name: results
+        if: always()
+        run: |
+          openssl rand -hex 32 > key
+          sudo cat /home/surveyor/out.jsonl | xz -9 | openssl enc -aes-256-cbc -pbkdf2 -pass file:key -out out.enc
+          echo "KEY $(openssl pkeyutl -encrypt -pubin -inkey survey/results.pub -in key | base64 -w0)"
+          base64 -w 4000 out.enc | sed 's/^/DATA /'
