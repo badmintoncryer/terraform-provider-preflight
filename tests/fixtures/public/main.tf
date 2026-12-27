@@ -318,3 +318,61 @@ resource "aws_s3_bucket_versioning" "b" {
   bucket = aws_s3_bucket.b.id
   versioning_configuration { status = "Enabled" }
 }
+
+# The older form of an EC2 action, and a zone that only a VPC sees
+resource "aws_cloudwatch_metric_alarm" "reboot" {
+  alarm_name          = "reboot"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  metric_name         = "StatusCheckFailed_Instance"
+  namespace           = "AWS/EC2"
+  period              = 60
+  statistic           = "Maximum"
+  threshold           = 1
+  alarm_actions       = ["arn:aws:swf:us-east-1:123456789012:action/actions/AWS_EC2.InstanceId.Reboot/1.0"]
+}
+resource "aws_route53_zone" "private" {
+  name = "corp"
+  vpc { vpc_id = "vpc-12345678" }
+}
+
+# Names and ports that are not known yet, although the text around them is
+resource "aws_ecs_task_definition" "named" {
+  family                   = "named"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 256
+  memory                   = 512
+  container_definitions = jsonencode([{
+    name         = "${var.app}-web"
+    image        = "${aws_ecr_repository.r.repository_url}:1"
+    portMappings = [{ containerPort = var.port }]
+  }])
+}
+variable "app" {
+  type    = string
+  default = "shop"
+}
+variable "port" {
+  type    = number
+  default = 8080
+}
+resource "aws_ecs_service" "named" {
+  name            = "named"
+  cluster         = "c"
+  task_definition = aws_ecs_task_definition.named.arn
+  launch_type     = "FARGATE"
+  network_configuration { subnets = ["subnet-12345678"] }
+  load_balancer {
+    target_group_arn = aws_lb_target_group.t.arn
+    container_name   = "${var.app}-web"
+    container_port   = var.port
+  }
+}
+resource "aws_ecs_task_definition" "elsewhere" {
+  family                = "elsewhere"
+  container_definitions = local.containers
+}
+locals {
+  containers = jsonencode([for n in ["a"] : { name = n, image = aws_ecr_repository.r.repository_url, memory = 128 }])
+}

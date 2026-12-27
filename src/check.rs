@@ -119,6 +119,23 @@ fn refs(v: &Value, out: &mut BTreeSet<String>) {
         _ => {}
     }
 }
+/// What AWS accepts although the rule says otherwise. near gives the resources that this one refers to
+fn fine<'a>(rule: &str, message: &str, own: &Value, near: impl Fn() -> Vec<&'a Value>) -> bool {
+    match rule {
+        // One subnet is enough in a Local Zone and on an Outpost
+        "pf-elbv2-alb-subnet-count" => near().iter().any(|v| {
+            let zone = v["availability_zone"].as_str().unwrap_or("");
+            zone.split('-').count() > 4 || !v["outpost_arn"].is_null()
+        }),
+        // Only a public zone cannot be a top-level domain
+        "pf-route53-hostedzone-name-tld" => own["vpc"].is_array(),
+        // The older form of the EC2 actions, which PutMetricAlarm still documents
+        "pf-cloudwatch-alarm-action-vendor" => message.contains("'swf'"),
+        // The documentation does not allow a wildcard as the last label, but it is in use
+        "pf-elbv2-rule-host-header-format" => message.contains(".*'"),
+        _ => false,
+    }
+}
 /// Replaces what is unknown, and what refers to something that is not in the list
 fn blur(v: &mut Value, here: Option<&BTreeSet<String>>, new: &mut impl FnMut() -> Value) {
     let gone = |l: &Value| {
@@ -531,10 +548,6 @@ fn pass(
             if x.message.contains(UNKNOWN) {
                 continue;
             }
-            // Only a public zone cannot be a top-level domain
-            if x.rule_id == "pf-route53-hostedzone-name-tld" && rs[inf.i].vals["vpc"].is_array() {
-                continue;
-            }
             // A rule may have needed what is not known yet, here or in a resource that this one refers to. Then it says nothing
             if let Some(reads) = d.reads.get(&x.rule_id) {
                 let several = reads.iter().filter(|w| w.starts_with("AWS::")).count() > 1;
@@ -558,20 +571,14 @@ fn pass(
                     continue;
                 }
             }
-            // One subnet is enough in a Local Zone and on an Outpost
-            if x.rule_id == "pf-elbv2-alb-subnet-count" {
+            let near = || {
                 let mut to = BTreeSet::new();
                 refs(&inf.props, &mut to);
-                let small = |r: &plan::Res| {
-                    let zone = r.vals["availability_zone"].as_str().unwrap_or("");
-                    zone.split('-').count() > 4 || !r.vals["outpost_arn"].is_null()
-                };
-                if to
-                    .iter()
-                    .any(|l| info.get(l).is_some_and(|i| small(&rs[i.i])))
-                {
-                    continue;
-                }
+                let l = to.iter().filter_map(|l| info.get(l));
+                l.map(|i| &rs[i.i].vals).collect()
+            };
+            if fine(&x.rule_id, &x.message, &rs[inf.i].vals, near) {
+                continue;
             }
             let ps: Vec<&str> = if pp.is_empty() {
                 vec![]

@@ -268,8 +268,15 @@ impl Resolver<'_> {
             if falsy && !KEEP.contains(&k.as_str()) && e.is_some() && self.maybe == Maybe::Absent {
                 continue;
             }
+            // A data source that is read at apply gives null instead of unknown for what it was not asked for
+            let read = e.is_some_and(|e| {
+                let mut refs = e["references"].as_array().into_iter().flatten();
+                refs.any(|r| r.as_str().is_some_and(|r| r.starts_with("data.")))
+            });
             if !a.is_null() {
                 o.insert(k.clone(), a.clone());
+            } else if read && self.maybe == Maybe::Written {
+                o.insert(k.clone(), unknown());
             }
         }
         Value::Object(o)
