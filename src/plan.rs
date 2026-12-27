@@ -26,6 +26,8 @@ pub struct Res<'a> {
     pub cfg: Option<&'a Value>,
     pub vals: Value,
     pub vague: Vec<String>,
+    /// Attributes that nobody wrote. They hold the provider's default
+    pub defaults: Vec<String>,
     pub region: Option<String>,
     pub kids: Vec<(String, usize)>,
 }
@@ -52,6 +54,8 @@ struct Resolver<'a> {
     maybe: Maybe,
     /// Parts that may or may not exist, which is not known until apply
     vague: RefCell<Vec<String>>,
+    /// Attributes that hold the provider's default
+    defaults: RefCell<Vec<String>>,
     by: HashMap<String, Vec<(usize, Option<String>)>>,
     tree: &'a Tree,
 }
@@ -256,6 +260,11 @@ impl Resolver<'_> {
             // Expressions inside a dynamic block are not in the plan, so false or 0 may have been written
             let dynamic = ex.is_none() && !at.0.is_empty() && self.maybe == Maybe::Written;
             if e.is_none() && !KEEP.contains(&k.as_str()) && (ex.is_some() || falsy && !dynamic) {
+                // The provider sends its default all the same, so a finding also has to hold with it. An empty text or 0 is not sent
+                if self.maybe == Maybe::Written && ex.is_some() && (!falsy || a.is_boolean()) {
+                    self.defaults.borrow_mut().push(format!("{}{k}", at.0));
+                    o.insert(k.clone(), a.clone());
+                }
                 continue;
             }
             // The provider may have put false or 0 in an attribute that was given null
@@ -341,6 +350,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
             mkey,
             vals: Value::Null,
             vague: vec![],
+            defaults: vec![],
             region: rc["change"]["after"]["region"]
                 .as_str()
                 .map(String::from)
@@ -363,6 +373,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
     let cx = Resolver {
         maybe,
         vague: RefCell::default(),
+        defaults: RefCell::default(),
         by,
         tree,
     };
@@ -377,6 +388,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
             (&r.module, &ix(r.rc)),
         );
         r.vague = cx.vague.take();
+        r.defaults = cx.defaults.take();
     }
     // Bring separate resources (such as the S3 lifecycle) into their parent
     let child = children(d);

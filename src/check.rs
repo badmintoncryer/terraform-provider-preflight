@@ -358,6 +358,7 @@ fn pass(
         let m = &d.map[*ct];
         let o = convert::to_cfn(m, &r.vals);
         let mut miss = missing(m, &r.vals, r.cfg);
+        miss.retain(|x| !r.defaults.contains(x));
         if !o.unk.is_empty() {
             rep.opaque.push((r.addr.into(), o.unk.clone()))
         }
@@ -375,7 +376,10 @@ fn pass(
                 .unwrap_or("");
             let link = format!("{key}.{link}");
             let mut l = missing_in(m, &rs[*k].vals, rs[*k].cfg, key);
-            l.retain(|x| *x != link);
+            l.retain(|x| {
+                let own = x.strip_prefix(&format!("{key}."));
+                *x != link && !own.is_some_and(|o| rs[*k].defaults.iter().any(|d| d == o))
+            });
             miss.extend(l)
         }
         types.insert(ct.to_string());
