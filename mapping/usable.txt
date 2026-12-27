@@ -343,6 +343,7 @@ pf-asg-az-region
 pf-asg-capacity-reservation-none-target-exclusive
 pf-asg-desired-capacity-range
 pf-asg-desired-capacity-type-enum
+pf-asg-desired-capacity-type-needs-instance-requirements
 pf-asg-exactcapacity-nonnegative
 pf-asg-health-check-grace-period
 pf-asg-healthchecktype-ec2-exclusive-with-others
@@ -361,7 +362,10 @@ pf-asg-lh-transition-enum
 pf-asg-max-instance-lifetime-range
 pf-asg-minadjustmagnitude-positive
 pf-asg-minadjustmagnitude-requires-percent
+pf-asg-ondemand-allocation-prioritized-invalid-with-instance-requirements
 pf-asg-ondemand-percentage-max
+pf-asg-overrides-instance-requirements-max-4
+pf-asg-overrides-instance-requirements-xor-type
 pf-asg-overrides-instancetype-duplicate-rejected
 pf-asg-overrides-instancetype-max-40
 pf-asg-overrides-weighted-capacity-uniform
@@ -384,6 +388,7 @@ pf-asg-sched-timezone-iana-only
 pf-asg-simple-forbids-other-policy-props
 pf-asg-simple-requires-adjustmenttype
 pf-asg-simple-requires-scalingadjustment
+pf-asg-spot-allocation-capacity-optimized-prioritized-invalid-with-instance-requirements
 pf-asg-spot-instance-pools-requires-lowest-price
 pf-asg-step-adjustments-max-20
 pf-asg-step-both-bounds-null-forbidden
@@ -1304,6 +1309,7 @@ pf-ec2-flow-log-destination-config
 pf-ec2-flow-log-format-fields
 pf-ec2-host-resource-group-tenancy
 pf-ec2-instance-ami-arch
+pf-ec2-instance-requirements-exclusive
 pf-ec2-key-pair-name-whitespace
 pf-ec2-launch-template-name
 pf-ec2-nacl-rule-number-range
@@ -1382,6 +1388,7 @@ pf-ecs-efs-iam-without-transit-encryption
 pf-ecs-efs-transit-encryption-port-without-encryption
 pf-ecs-environment-files-max
 pf-ecs-environment-files-type
+pf-ecs-ephemeral-storage-range
 pf-ecs-essential-container
 pf-ecs-fargate-capabilities-add
 pf-ecs-fargate-container-cpu-over-task
@@ -1390,6 +1397,7 @@ pf-ecs-fargate-disable-networking
 pf-ecs-fargate-dns-servers
 pf-ecs-fargate-docker-security-options
 pf-ecs-fargate-docker-volume
+pf-ecs-fargate-ephemeral-storage-ec2
 pf-ecs-fargate-execution-role-missing-awslogs
 pf-ecs-fargate-gpu-resource
 pf-ecs-fargate-ipc-mode
