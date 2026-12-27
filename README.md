@@ -190,7 +190,7 @@ $ npm ci
 $ scripts/intake.sh                 # the provider version is the one in tests/fixtures/accept/.terraform.lock.hcl
 $ node scripts/parity.js && cargo test --release parity -- --ignored   # the scripts and the tool convert alike
 $ tests/corpus/plans.sh plans && cargo build --release && node scripts/corpus.js plans target/release/tfpf   # false positives
-$ npm run data && cargo test
+$ npm run data && UPDATE=1 cargo test   # read the diff of tests/fixtures: only counts and wording should change
 $ node scripts/explain.js <rule id>   # why a rule works on Terraform or not
 ```
 

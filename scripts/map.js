@@ -11,6 +11,7 @@ const want = [...new Set(rules().rules.flatMap((r) => r.resourceTypes))].filter(
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const camel = (s) =>
   s
+    .replace(/([GMKT])iB/g, '$1ib') // GiB is one word
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .toLowerCase()

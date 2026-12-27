@@ -90,7 +90,9 @@ jobs:
       - name: the tests pass with the new data
         if: steps.diff.outputs.changed == 'true'
         run: |
-          cargo test --release --locked
+          # Counts and wording may change with the rules. Which rules fire on the examples may not
+          UPDATE=1 cargo test --release --locked
+          if git diff -U0 -- tests/fixtures | grep -E '^[-+] +rule: '; then echo "::error::Other rules fire on tests/fixtures now"; exit 1; fi
           node scripts/parity.js
           cargo test --release --locked parity -- --ignored
           cargo build --release --locked
@@ -104,6 +106,7 @@ jobs:
           path: |
             mapping
             data
+            tests/fixtures/*/expected.txt
           retention-days: 7
   # The only job that can write. It runs nothing but git
   commit:
@@ -121,7 +124,7 @@ jobs:
           held=$(git diff --numstat -- mapping/held.yaml | cut -f1)
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add mapping data
+          git add mapping data tests/fixtures
           git commit -m "Take in the shared rules of aws-preflight-rules $(echo "$SHA" | cut -c1-8)"
           git push
           # A failed run is how the maintainer hears about it
