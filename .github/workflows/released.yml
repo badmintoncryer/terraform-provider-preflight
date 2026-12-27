@@ -1,20 +1,52 @@
-# Uses the published release the way a user does. Only on this branch.
-name: released
+# Uses what the Terraform Registry hands out, the way a user does. Only on this branch.
+name: registry
 on:
   push:
     branches: [survey]
 permissions:
   contents: read
 jobs:
-  action:
-    runs-on: macos-latest
+  registry:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          u=https://registry.terraform.io/v1/providers/badmintoncryer/preflight
+          curl -sS $u/versions; echo
+          curl -sSL https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.2/terraform-provider-preflight_0.1.2_SHA256SUMS -o sums
+          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            curl -sS $u/0.1.2/download/$p > d.json
+            f=$(jq -r .filename d.json); s=$(jq -r .shasum d.json)
+            curl -sSL "$(jq -r .download_url d.json)" -o f.zip
+            echo "$p $f key $(jq -r '[.signing_keys.gpg_public_keys[].key_id]|join(",")' d.json) protocols $(jq -c .protocols d.json)"
+            grep -qx "$s  $f" sums && echo "$s  f.zip" | sha256sum -c
+          done
+          jq -r '.signing_keys.gpg_public_keys[].ascii_armor' d.json | gpg --import 2>&1 | head -3
+          curl -sSL "$(jq -r .shasums_url d.json)" -o a; curl -sSL "$(jq -r .shasums_signature_url d.json)" -o a.sig
+          cmp a sums; gpg --verify a.sig a
+  init:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with: { persist-credentials: false }
-      - uses: badmintoncryer/terraform-provider-preflight@da825251a47aa9dbcbedef7ea67323a4b6a0897c # v0.1.2
-        with: { version: 0.1.2, working-directory: tests/fixtures/accept, plan: tests/fixtures/accept/plan.json }
-      - id: reject
-        continue-on-error: true
-        uses: badmintoncryer/terraform-provider-preflight@da825251a47aa9dbcbedef7ea67323a4b6a0897c # v0.1.2
-        with: { version: 0.1.2, working-directory: tests/fixtures/reject, plan: tests/fixtures/reject/plan.json }
-      - run: '[ "${{ steps.reject.outcome }}" = failure ]'
+        with: { ref: da825251a47aa9dbcbedef7ea67323a4b6a0897c, persist-credentials: false }
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with: { terraform_wrapper: false }
+      - run: |
+          mkdir t && cp tests/fixtures/provider/main.tf t/ && cd t
+          terraform init -input=false -no-color
+          cat .terraform.lock.hcl | grep -A4 preflight
+          code=0; terraform plan -no-color -input=false -var timeout=20 > out.txt 2>&1 || code=$?
+          cat out.txt; [ $code = 1 ]; grep -q "health_check.timeout 20 is not smaller" out.txt
+      # The same checks as before a release, but with the provider from the Registry
+      - run: |
+          echo 'provider_installation { direct {} }' > ~/direct.tfrc
+          touch unused
+          p="$HOME/direct.tfrc"; if [ "$RUNNER_OS" = Windows ]; then p="$(cygpath -m "$p")"; fi
+          RC="$p" tests/provider.sh unused
