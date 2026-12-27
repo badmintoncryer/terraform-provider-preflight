@@ -87,10 +87,10 @@ def major(text):
     return min(max(n[0], 3), 6)
 
 
-def value(name, typ):
+def value(name, typ, region):
     typ = re.sub(r'\s+', '', typ or '')
     if re.search(r'region', name) and typ in ('', 'string'):
-        return '"us-east-1"'
+        return f'"{region}"'
     if typ == 'bool':
         return 'true'
     if typ == 'number':
@@ -146,7 +146,7 @@ def edit_data(d):
     open(mark, 'w').write('resource "terraform_data" "zz_survey_defer" {}\n' if n else '')
 
 
-def wrapper(repo, d, w):
+def wrapper(repo, d, w, v, region):
     text = '\n'.join(read(f) for f in tf(d))
     given = {}
     files = [f for f in glob.glob(glob.escape(d) + '/*') if re.search(r'\.tfvars(\.|$)|tfvars\.(example|sample)', f)]
@@ -161,10 +161,8 @@ def wrapper(repo, d, w):
         if l[0] in given:
             args.append(f'  {l[0]} = {given[l[0]]}')
         elif 'default' not in at:
-            v = value(l[0], at.get('type'))
             filled.append(l[0])
-            args.append(f'  {l[0]} = {v}')
-    v = major(text)
+            args.append(f'  {l[0]} = {value(l[0], at.get("type"), region)}')
     os.makedirs(w)
     open(w + '/main.tf', 'w').write(f'''terraform {{
   required_providers {{
@@ -174,7 +172,7 @@ def wrapper(repo, d, w):
     }}
   }}
 }}
-provider "aws" {{ region = "us-east-1" }}
+provider "aws" {{ region = "{region}" }}
 resource "terraform_data" "u" {{}}
 module "m" {{
   source = "{os.path.relpath(d, w)}/"
@@ -187,11 +185,11 @@ def first_error(out):
     return [x[:160] for x in m[:4]]
 
 
-def one(repo, name, d, i):
+def one(repo, name, d, i, v, region):
     w = f'{repo}/zz_survey_{i}'
     r = dict(repo=name, dir=os.path.relpath(d, repo), stage='init')
     t0 = time.time()
-    r['aws'], r['tfvars'], r['filled'] = wrapper(repo, d, w)
+    r['aws'], r['tfvars'], r['filled'] = wrapper(repo, d, w, v, region)
     with init_lock:
         c, out = run(['terraform', 'init', '-no-color'], w, 150)
     r['t_init'] = round(time.time() - t0, 1)
@@ -203,7 +201,19 @@ def one(repo, name, d, i):
         if m['Dir'] != '.':
             edit_data(os.path.normpath(os.path.join(w, m['Dir'])))
     r['stage'] = 'plan'
-    c, out = run([HERE + '/plan.sh', w], w, 240)
+    made = 0
+    for _ in range(3):
+        c, out = run([HERE + '/plan.sh', w], w, 240)
+        lost = set(re.findall(r'(?:no file exists at|open|stat|could not find file|unable to read file) "?([^\s":]+\.(?:zip|jar|js|py|json|txt|sh|yaml|yml|pub|pem|tpl|tftpl))"?', out))
+        if not c or not lost:
+            break
+        for f in lost:
+            f = os.path.normpath(os.path.join(w, f))
+            if f.startswith(repo + '/') and not os.path.exists(f):
+                os.makedirs(os.path.dirname(f), exist_ok=True)
+                open(f, 'w').write('{}' if f.endswith('.json') else 'placeholder')
+                made += 1
+    r['made'] = made
     r['error'] = first_error(out) if c else []
     r['t_plan'] = round(time.time() - t0 - r['t_init'], 1)
     if not os.path.exists(w + '/plan.json') or os.path.getsize(w + '/plan.json') < 50:
@@ -245,12 +255,15 @@ def survey(name, info):
         res = [dict(repo=name, stage='repo', roots=len(rs), kind=info['kind'])]
         if not pick:
             return res
+        majors = {d: major('\n'.join(read(f) for f in tf(d))) for d in pick}
+        regions = re.findall(r'\b(?:us|eu|ap|sa|ca|af|me)-(?:gov-)?(?:north|south|east|west|central|northeast|northwest|southeast|southwest)-[1-9]\b', '\n'.join(read(f) for d in pick for f in tf(d) + glob.glob(glob.escape(d) + '/*.tfvars')))
+        region = max(sorted(set(regions)), key=regions.count) if regions else 'us-east-1'
         for d, _, fs in os.walk(work):
             if any(f.endswith('.tf') for f in fs):
                 edit_repo(d)
         for i, d in enumerate(pick):
             try:
-                res.append(dict(one(work, name, d, i), kind=info['kind']))
+                res.append(dict(one(work, name, d, i, majors[d], region), kind=info['kind']))
             except Exception as e:
                 res.append(dict(repo=name, dir=os.path.relpath(d, work), stage='script', error=[repr(e)[:300]], kind=info['kind']))
         return res
