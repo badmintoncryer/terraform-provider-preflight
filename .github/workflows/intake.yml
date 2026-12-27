@@ -16,21 +16,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - id: cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: plans
           key: corpus-${{ hashFiles('tests/corpus/plans.sh', 'tests/corpus/modules.txt', 'tests/corpus/*.py') }}
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           terraform_wrapper: false
       - run: tests/corpus/plans.sh plans
         if: steps.cache.outputs.cache-hit != 'true'
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plans
           path: plans
@@ -43,27 +43,27 @@ jobs:
       changed: ${{ steps.diff.outputs.changed || steps.corpus.outputs.changed }}
       rules: ${{ steps.rules.outputs.sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: badmintoncryer/aws-preflight-rules
           path: .rules
           persist-credentials: false
       - id: rules
         run: echo "sha=$(git -C .rules rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: |
             package-lock.json
             .rules/package-lock.json
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_wrapper: false
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: npm ci && npm ci --prefix .rules
       - run: scripts/intake.sh
         env:
@@ -73,7 +73,7 @@ jobs:
           git diff --quiet -- mapping data || echo "changed=true" >> "$GITHUB_OUTPUT"
           # Started by hand, it runs the checks even when no rule changed, for a change of the tool itself
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! git diff --quiet -- mapping data; then echo "check=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         if: steps.diff.outputs.check == 'true'
         with:
           name: plans
@@ -104,7 +104,7 @@ jobs:
           tests/provider.sh target/release/tfpf
         env:
           RULES: ${{ github.workspace }}/.rules
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.diff.outputs.changed == 'true' || steps.corpus.outputs.changed == 'true'
         with:
           name: intake
@@ -121,8 +121,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: intake
       - run: |

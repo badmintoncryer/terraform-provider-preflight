@@ -1,5 +1,5 @@
 # Builds the binaries and puts them in a GitHub release. Runs on a v<version> tag that matches the version in Cargo.toml.
-# When started by hand, it only builds the files and makes no release.
+# When started by hand, it builds and signs the files, to check them and the signing key, and makes no release.
 name: release
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: version matches the tag
         if: github.ref_type == 'tag'
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
@@ -45,53 +45,58 @@ jobs:
             node scripts/licenses.js "$t" THIRD-PARTY-LICENSES.txt
             tar -czf "dist/tf-preflight-$t.tar.gz" -C "target/$t/release" "$exe" -C "$PWD" LICENSE README.md THIRD-PARTY-LICENSES.txt
           done
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.os }}
           path: dist
           retention-days: 7
+  # Without the signature, so that what builds the code never sees the key
   package:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           path: dist
           merge-multiple: true
-      - name: the Registry takes signed releases only
-        if: github.ref_type == 'tag' && env.GPG_PRIVATE_KEY == ''
-        run: echo "::error::The GPG_PRIVATE_KEY secret is not set" && exit 1
       - run: |
           (cd dist && sha256sum *.tar.gz > SHA256SUMS)
           scripts/registry.sh dist
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: dist
           retention-days: 7
-    env:
-      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
   release:
     needs: package
-    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    environment: release # holds the signing key, and only takes main and v* tags
     permissions:
       contents: write
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: release
           path: dist
+      - name: sign
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then echo "::error::The Registry takes signed releases only, and GPG_PRIVATE_KEY is not set"; exit 1; fi
+          scripts/registry.sh dist
       # Records that this workflow made these files from this commit. gh attestation verify checks it
-      - uses: actions/attest@v4
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.ref_type == 'tag'
         with:
           subject-path: dist/*
       # Works with immutable releases: gh keeps the release a draft until every file is uploaded, and then publishes it
-      - run: |
+      - if: github.ref_type == 'tag'
+        run: |
           cd dist
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag ./*
         env:
