@@ -6,26 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
-  # The file that the Registry hands out, as a provider in terraform plan and apply
-  provider:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: windows-latest, zip: windows_amd64 }
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run: { shell: bash }
-    env:
-      AWS_EC2_METADATA_DISABLED: 'true'
+  action:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with: { ref: da825251a47aa9dbcbedef7ea67323a4b6a0897c, persist-credentials: false }
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
-        with: { terraform_wrapper: false }
-      - run: |
-          gh release download v0.1.2 -R "$GITHUB_REPOSITORY" -D d -p '*_${{ matrix.zip }}.zip'
-          7z x -od d/*.zip > /dev/null
-          tests/provider.sh "$(ls d/terraform-provider-preflight_v*)"
-        env:
-          GH_TOKEN: ${{ github.token }}
+        with: { persist-credentials: false }
+      - uses: badmintoncryer/terraform-provider-preflight@da825251a47aa9dbcbedef7ea67323a4b6a0897c # v0.1.2
+        with: { version: 0.1.2, working-directory: tests/fixtures/accept, plan: tests/fixtures/accept/plan.json }
+      - id: reject
+        continue-on-error: true
+        uses: badmintoncryer/terraform-provider-preflight@da825251a47aa9dbcbedef7ea67323a4b6a0897c # v0.1.2
+        with: { version: 0.1.2, working-directory: tests/fixtures/reject, plan: tests/fixtures/reject/plan.json }
+      - run: '[ "${{ steps.reject.outcome }}" = failure ]'
