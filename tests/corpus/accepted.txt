@@ -1,0 +1,5 @@
+# Findings on the examples that a person has looked at: <example> <rule>
+# 10.0.16.285 is not an IPv4 address
+route53_examples_complete pf-route53resolver-endpoint-ip-format
+# Not confirmed on AWS. The rule reads the anomaly alarm of the example as one that names a query without data
+cloudwatch_examples_lambda-metric-alarm pf-cloudwatch-threshold-metric-id

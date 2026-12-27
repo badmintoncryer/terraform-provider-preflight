@@ -1,4 +1,6 @@
 /target
+/plans
+/.rules
 .terraform/
 *.tfplan
 node_modules/

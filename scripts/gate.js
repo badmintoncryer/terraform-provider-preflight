@@ -6,12 +6,13 @@ const os = require('os');
 const path = require('path');
 const { fork } = require('child_process');
 const engine = require('@aws/cloudformation-validate');
-const { rules, ruleDir, mapping } = require('./inputs.js');
+const { rules, ruleDir, mapping, json } = require('./inputs.js');
 const { toCfn, toTf } = require('./convert.js');
 
-function worker() {
-  const map = require('../mapping/auto.json');
-  const { libs, rules: all } = rules();
+/** Every rule of one service, and what its templates lose on the way */
+function check(all, service) {
+  const map = json(mapping('auto.json'));
+  const { libs } = rules();
   const roundTrip = (template) => {
     const Resources = {};
     for (const [name, r] of Object.entries(template.Resources || {})) {
@@ -21,36 +22,47 @@ function worker() {
     }
     return { ...template, Resources };
   };
-  process.on('message', (service) => {
-    const regions = Map.groupBy(
-      all.filter((r) => r.service === service),
-      (r) => r.fixtureRegion || 'us-east-1',
-    );
-    const usable = [];
-    for (const [region, rs] of regions) {
-      const env = `package cdk_preflight\nimport rego.v1\ndeploy_region := "${region}"\ndeploy_account := "111122223333"\n`;
-      const e = new engine.RegoEngine({
-        customRules: [
-          ...libs.map((l) => ({ name: l.name, content: l.rego })),
-          ...rs.map((r) => ({ name: r.id, content: r.rego })),
-          { name: '_env', content: env },
-        ],
-      });
-      const fires = (r, file) => {
-        const t = roundTrip(JSON.parse(fs.readFileSync(file, 'utf8')));
-        const report = e.validateTemplate(new engine.TemplateContent(JSON.stringify(t), 't.json'));
-        return report.diagnostics.some((d) => d.ruleId === r.id);
-      };
-      for (const r of rs) {
-        const dir = path.join(ruleDir(r), 'templates');
-        const pass = fs.readdirSync(dir).filter((f) => f.startsWith('pass.'));
-        if (fires(r, path.join(dir, 'fail.template.json')) && !pass.some((f) => fires(r, path.join(dir, f)))) {
-          usable.push(r.id);
-        }
-      }
-      e.free();
+  const regions = Map.groupBy(
+    all.filter((r) => r.service === service),
+    (r) => r.fixtureRegion || 'us-east-1',
+  );
+  const results = [];
+  for (const [region, rs] of regions) {
+    const env = `package cdk_preflight\nimport rego.v1\ndeploy_region := "${region}"\ndeploy_account := "111122223333"\n`;
+    const e = new engine.RegoEngine({
+      customRules: [
+        ...libs.map((l) => ({ name: l.name, content: l.rego })),
+        ...rs.map((r) => ({ name: r.id, content: r.rego })),
+        { name: '_env', content: env },
+      ],
+    });
+    const fires = (r, file) => {
+      const t = roundTrip(json(file));
+      const report = e.validateTemplate(new engine.TemplateContent(JSON.stringify(t), 't.json'));
+      return report.diagnostics.some((d) => d.ruleId === r.id);
+    };
+    for (const r of rs) {
+      const dir = path.join(ruleDir(r), 'templates');
+      const fail = path.join(dir, 'fail.template.json');
+      const pass = fs.readdirSync(dir).filter((f) => f.startsWith('pass.'));
+      const onFail = fires(r, fail);
+      const onPass = pass.some((f) => fires(r, path.join(dir, f)));
+      const template = json(fail);
+      results.push({ id: r.id, usable: onFail && !onPass, onFail, onPass, template, converted: roundTrip(template) });
     }
-    process.send(usable);
+    e.free();
+  }
+  return results;
+}
+
+function worker() {
+  const all = rules().rules;
+  process.on('message', (service) => {
+    process.send(
+      check(all, service)
+        .filter((r) => r.usable)
+        .map((r) => r.id),
+    );
   });
   process.send([]);
 }
@@ -78,5 +90,6 @@ async function main() {
     `${usable.length} of ${cfn.length} rules work on Terraform (${Math.round((usable.length / cfn.length) * 100)}%)`,
   );
 }
+module.exports = { check };
 if (process.argv[2] === 'worker') worker();
-else main();
+else if (require.main === module) main();

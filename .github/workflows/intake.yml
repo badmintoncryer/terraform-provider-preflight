@@ -1,0 +1,130 @@
+# Takes in new shared rules once a day, after aws-preflight-rules has copied them.
+# Only what passes the checks reaches main. It never makes a release: a version is tagged by hand.
+name: intake
+on:
+  schedule:
+    - cron: '41 19 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: intake
+env:
+  AWS_EC2_METADATA_DISABLED: 'true' # Never connects to the real AWS
+jobs:
+  # Plans of modules that are known to be fine. They change only with tests/corpus
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache@v5
+        with:
+          path: plans
+          key: corpus-${{ hashFiles('tests/corpus/plans.sh', 'tests/corpus/modules.txt', 'tests/corpus/*.py') }}
+      - uses: hashicorp/setup-terraform@v3
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          terraform_wrapper: false
+      - run: tests/corpus/plans.sh plans
+        if: steps.cache.outputs.cache-hit != 'true'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plans
+          path: plans
+          retention-days: 1
+  check:
+    needs: corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+      rules: ${{ steps.rules.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: badmintoncryer/aws-preflight-rules
+          path: .rules
+          persist-credentials: false
+      - id: rules
+        run: echo "sha=$(git -C .rules rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            .rules/package-lock.json
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci && npm ci --prefix .rules
+      - run: scripts/intake.sh
+        env:
+          RULES: ${{ github.workspace }}/.rules
+      - id: diff
+        run: git diff --quiet -- mapping data || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v7
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          name: plans
+          path: plans
+      # Rules that stop a module which is known to be fine are held back, and the rest goes on
+      - name: no new false positives
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          cargo build --release --locked
+          node scripts/corpus.js plans target/release/tfpf
+          node scripts/data.js
+          node scripts/changes.js | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+        shell: bash
+        env:
+          RULES: ${{ github.workspace }}/.rules
+      - name: the tests pass with the new data
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          cargo test --release --locked
+          node scripts/parity.js
+          cargo test --release --locked parity -- --ignored
+          cargo build --release --locked
+          tests/provider.sh target/release/tfpf
+        env:
+          RULES: ${{ github.workspace }}/.rules
+      - uses: actions/upload-artifact@v7
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          name: intake
+          path: |
+            mapping
+            data
+          retention-days: 7
+  # The only job that can write. It runs nothing but git
+  commit:
+    needs: check
+    if: needs.check.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: intake
+      - run: |
+          held=$(git diff --numstat -- mapping/held.yaml | cut -f1)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add mapping data
+          git commit -m "Take in the shared rules of aws-preflight-rules $(echo "$SHA" | cut -c1-8)"
+          git push
+          # A failed run is how the maintainer hears about it
+          if [ "${held:-0}" != 0 ]; then echo "::error file=mapping/held.yaml::New rules were held back. The rest was taken in"; exit 1; fi
+        env:
+          SHA: ${{ needs.check.outputs.rules }}

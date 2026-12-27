@@ -179,15 +179,19 @@ $ tests/plan-fixtures.sh            # rebuilds the plans (needs terraform, not A
 `tests/fixtures/reject` holds 15 settings that we applied to a real account; AWS rejected all 15. `accept` holds the corrected
 versions, which were all created.
 
-To take in new rules or a new provider version, check out aws-preflight-rules next to this repository and run `npm run bundle` there, then:
+The [intake workflow](.github/workflows/intake.yml) takes in new shared rules every day. A rule gets in when its own templates still give
+the right answer after a trip to Terraform and back, and when it does not stop any of about 100 examples of terraform-aws-modules. Rules that
+do are listed in `mapping/held.yaml` until someone looks at them. The workflow never makes a release.
+
+To do the same by hand, for a new provider version for example, check out aws-preflight-rules next to this repository and run `npm ci` there, then:
 
 ```console
 $ npm ci
-$ mkdir -p .cache                   # see scripts/inputs.js for the two files that go here
-$ npm run map && npm run gate       # which rules work on Terraform
-$ node scripts/parity.js && cargo test parity -- --ignored   # the scripts and the tool convert alike
-$ npm run provider -- <dir>         # which of them the provider already does; <dir> is an initialized configuration
+$ scripts/intake.sh                 # the provider version is the one in tests/fixtures/accept/.terraform.lock.hcl
+$ node scripts/parity.js && cargo test --release parity -- --ignored   # the scripts and the tool convert alike
+$ tests/corpus/plans.sh plans && cargo build --release && node scripts/corpus.js plans target/release/tfpf   # false positives
 $ npm run data && cargo test
+$ node scripts/explain.js <rule id>   # why a rule works on Terraform or not
 ```
 
 Apache-2.0

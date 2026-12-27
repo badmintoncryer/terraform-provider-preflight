@@ -1,0 +1,3 @@
+# Rules that stopped an example of terraform-aws-modules (scripts/corpus.js writes this file). They are not used until someone looks at them:
+#   the rule is right:  add "<example> <rule>" to tests/corpus/accepted.txt and delete the entry here
+#   the rule is wrong:  fix the mapping or the rule and delete the entry, or move it to exceptions.yaml with the reason

@@ -9,6 +9,7 @@ const { typeAt } = require('./convert.js');
 const bundle = rules();
 const { off, on } = YAML.parse(fs.readFileSync(mapping('exceptions.yaml'), 'utf8'));
 const usable = new Set(fs.readFileSync(mapping('usable.txt'), 'utf8').split('\n').filter(Boolean));
+const held = Object.keys(YAML.parse(fs.readFileSync(mapping('held.yaml'), 'utf8')) ?? {});
 const known = new Set(bundle.rules.map((r) => r.id));
 for (const id of [...Object.keys(off), ...Object.keys(on)]) {
   if (!known.has(id)) throw new Error(`exceptions.yaml: no such rule ${id}`);
@@ -16,6 +17,7 @@ for (const id of [...Object.keys(off), ...Object.keys(on)]) {
 for (const id of Object.keys(off)) usable.delete(id);
 for (const id of Object.keys(on)) usable.add(id);
 for (const r of bundle.rules) if (r.service === 'terraform') usable.add(r.id);
+for (const id of held) usable.delete(id);
 
 /** A tree of names, for changing the keys inside a JSON string to the CloudFormation spelling */
 const names = (t, depth = 0) => {
