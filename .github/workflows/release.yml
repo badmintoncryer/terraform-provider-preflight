@@ -43,7 +43,7 @@ jobs:
             [ "$code" = 1 ]
             "$bin" -C tests/fixtures/accept --plan tests/fixtures/accept/plan.json
             node scripts/licenses.js "$t" THIRD-PARTY-LICENSES.txt
-            tar -czf "dist/tf-preflight-$t.tar.gz" -C "target/$t/release" "$exe" -C "$PWD" LICENSE README.md THIRD-PARTY-LICENSES.txt
+            tar -czf "dist/$t.tar.gz" -C "target/$t/release" "$exe" -C "$PWD" LICENSE README.md THIRD-PARTY-LICENSES.txt
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -58,11 +58,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          path: dist
+          path: built
           merge-multiple: true
-      - run: |
-          (cd dist && sha256sum *.tar.gz > SHA256SUMS)
-          scripts/registry.sh dist
+      - run: scripts/registry.sh built dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -86,9 +84,7 @@ jobs:
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        run: |
-          if [ -z "$GPG_PRIVATE_KEY" ]; then echo "::error::The Registry takes signed releases only, and GPG_PRIVATE_KEY is not set"; exit 1; fi
-          scripts/registry.sh dist
+        run: scripts/sign.sh dist
       # Records that this workflow made these files from this commit. gh attestation verify checks it
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: github.ref_type == 'tag'

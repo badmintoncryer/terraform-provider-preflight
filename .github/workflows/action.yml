@@ -23,8 +23,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: |
           cargo build --release --locked --target x86_64-unknown-linux-musl
-          mkdir dist && cd dist
-          tar -czf tf-preflight-x86_64-unknown-linux-musl.tar.gz -C ../target/x86_64-unknown-linux-musl/release tfpf
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          mkdir dist
+          cp target/x86_64-unknown-linux-musl/release/tfpf "terraform-provider-preflight_v$version"
+          zip -m "dist/terraform-provider-preflight_${version}_linux_amd64.zip" "terraform-provider-preflight_v$version"
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
       - run: for d in reject accept dynamic; do terraform -chdir=tests/fixtures/$d init -input=false > /dev/null; done
       - id: dynamic
