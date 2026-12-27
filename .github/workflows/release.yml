@@ -30,7 +30,7 @@ jobs:
       # Links the C library in as well, so one file works on any Linux
       - run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
         if: runner.os == 'Linux'
-      - uses: Swatinem/rust-cache@v2
+      # No cache here: what is released is built from the sources only
       - name: build
         run: |
           mkdir dist
