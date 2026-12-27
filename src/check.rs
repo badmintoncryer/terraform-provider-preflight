@@ -525,6 +525,8 @@ fn pass(
             let Some(inf) = x.entity.as_ref().and_then(|e| info.get(&e.logical_id)) else {
                 continue;
             };
+            let path = x.property_path.clone().unwrap_or_default();
+            let pp = path.strip_prefix("Properties.").unwrap_or("");
             // It judges a value that is not known yet
             if x.message.contains(UNKNOWN) {
                 continue;
@@ -540,7 +542,13 @@ fn pass(
                     (y.opaque || !reads.is_disjoint(&y.blank))
                         && y.ct.as_ref().is_some_and(|t| reads.contains(t))
                 };
-                if !reads.is_disjoint(&inf.blank)
+                // The finding is about the resource as a whole, so something may be missing that is only unknown
+                let gone = pp.is_empty()
+                    && inf.src.iter().any(|(c, t)| {
+                        inf.unk.contains(t) && c.split('.').any(|w| reads.contains(w))
+                    });
+                if gone
+                    || !reads.is_disjoint(&inf.blank)
                     || several
                         && near_by(&props, x.entity.as_ref().map_or("", |e| &e.logical_id))
                             .iter()
@@ -565,8 +573,6 @@ fn pass(
                     continue;
                 }
             }
-            let path = x.property_path.clone().unwrap_or_default();
-            let pp = path.strip_prefix("Properties.").unwrap_or("");
             let ps: Vec<&str> = if pp.is_empty() {
                 vec![]
             } else {

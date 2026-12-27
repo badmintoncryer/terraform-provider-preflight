@@ -339,6 +339,10 @@ fn typed(ck: &str, s: &str) -> Option<Value> {
     }
 }
 
+fn name(cs: &[Seg]) -> String {
+    let l: Vec<&str> = cs.iter().map(|s| s.n.as_str()).collect();
+    l.join(".")
+}
 pub fn to_cfn(m: &Value, vals: &Value) -> Out {
     let (mut props, mut src, mut unk) = (json!({}), BTreeMap::new(), vec![]);
     let mut blank = BTreeSet::new();
@@ -379,6 +383,7 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
                 || v == unknown() && (ck == "json" || ck == "map" || p.get("doc").is_some())
             {
                 unk.push(t.to_string());
+                src.insert(name(cs), t.to_string());
                 continue;
             } else if whole && v.is_string() {
                 match serde_json::from_str::<Value>(v.as_str().unwrap()) {
@@ -411,13 +416,7 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
                 blanks(&v, &cs[cs.len() - 1].n, &mut blank);
             }
             set(&mut props, cs, &idx, v);
-            src.insert(
-                cs.iter()
-                    .map(|s| s.n.as_str())
-                    .collect::<Vec<_>>()
-                    .join("."),
-                t.to_string(),
-            );
+            src.insert(name(cs), t.to_string());
         }
     }
     // An empty block still counts as written

@@ -125,7 +125,7 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
-- uses: badmintoncryer/terraform-provider-preflight@v0.1.0
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.1
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
@@ -138,7 +138,7 @@ see [action.yml](action.yml). The tag you pin is the version that runs.
 version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
-required_version = "0.1.0"                            # refuse to run with any other version
+required_version = "0.1.1"                            # refuse to run with any other version
 exclude          = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
 enforce          = false                              # report only, always exit 0
 ```
@@ -147,8 +147,9 @@ enforce          = false                              # report only, always exit
 
 ## What it cannot see
 
-- Values that are unknown until apply. JSON that contains the ARN of a resource you are creating is unknown as a whole,
-  which is common for ECS container definitions and IAM policies. Those are listed as `not checked`.
+- Values that are unknown until apply. In `jsonencode(...)` only the unknown parts are left out, and a rule that needs one of
+  them says nothing. JSON from elsewhere that contains the ARN of a resource you are creating is unknown as a whole, which is
+  common for IAM policies. Those are listed as `not checked`.
 - Rules that do not translate to Terraform yet. They are counted in the last line; `--skipped` lists them.
 - Permissions, quotas, and names that are already taken. It never calls AWS.
 
