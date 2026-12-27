@@ -15,15 +15,17 @@ done < "$here/modules.txt"
 python3 "$here/prepare.py" "$work"
 python3 "$here/fake-aws.py" "$port" &
 trap 'kill %1; rm -rf "$work"' EXIT
-export AWS_ENDPOINT_URL="http://127.0.0.1:$port" AWS_ACCESS_KEY_ID=x AWS_SECRET_ACCESS_KEY=x AWS_MAX_ATTEMPTS=1
+export AWS_ENDPOINT_URL="http://127.0.0.1:$port" AWS_ACCESS_KEY_ID=x AWS_SECRET_ACCESS_KEY=x AWS_MAX_ATTEMPTS=1 AWS_REGION=eu-west-1
 export AWS_EC2_METADATA_DISABLED=true CHECKPOINT_DISABLE=1 TF_INPUT=0 TF_PLUGIN_CACHE_DIR="$work/cache" work out
+export TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=1 # there is no lock file, and without this the cache is not used
 mkdir "$TF_PLUGIN_CACHE_DIR"
 name() { local n="${1#"$work"/terraform-aws-}"; echo "${n//\//_}"; }
 plan() {
   cd "$1"
   [ -f ready ] || exit 0
-  timeout 180 terraform plan -no-color -lock=false -out=plan > plan.log 2>&1 || { echo "plan $(name "$1"): $(grep -m1 Error plan.log)"; exit 0; }
-  terraform show -json plan > "$out/$(name "$1").json"
+  timeout 180 terraform plan -no-color -lock=false -out=plan > plan.log 2>&1 || echo "plan $(name "$1"): $(grep -m1 Error plan.log)"
+  # Terraform also saves what it had when an error stopped it, a call that the stand-in does not know for example. That part is still of use
+  if [ -f plan ]; then terraform show -json plan > "$out/$(name "$1").json" || rm "$out/$(name "$1").json"; fi
 }
 export -f name plan
 mapfile -t examples < <(find "$work" -path '*/examples/*' -name '*.tf' -printf '%h\n' | sort -u)

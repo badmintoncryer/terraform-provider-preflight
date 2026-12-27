@@ -28,6 +28,7 @@ class H(http.server.BaseHTTPRequestHandler):
             h='<?xml version="1.0"?>'
             if s.path.split('?')[0].rstrip('/').endswith('hostedzone'): r=x(h+f'<ListHostedZonesResponse xmlns="https://route53.amazonaws.com/doc/2013-04-01/"><HostedZones>{z}</HostedZones><IsTruncated>false</IsTruncated><MaxItems>100</MaxItems></ListHostedZonesResponse>')
             else: r=x(h+f'<GetHostedZoneResponse xmlns="https://route53.amazonaws.com/doc/2013-04-01/">{z}<DelegationSet><NameServers><NameServer>ns-1.awsdns-01.com</NameServer></NameServers></DelegationSet></GetHostedZoneResponse>')
+        elif s.path.startswith('/2013-04-01/tags/'): r=x('<?xml version="1.0"?><ListTagsForResourceResponse xmlns="https://route53.amazonaws.com/doc/2013-04-01/"><ResourceTagSet><ResourceType>hostedzone</ResourceType><ResourceId>Z0123456789ABC</ResourceId><Tags></Tags></ResourceTagSet></ListTagsForResourceResponse>')
         elif svc=='s3' and s.path.split('?')[0]=='/': r=x('<?xml version="1.0"?><ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>'+'a'*64+'</ID><DisplayName>t</DisplayName></Owner><Buckets></Buckets></ListAllMyBucketsResult>')
         if r is None:
             r=(400,'text/xml','<ErrorResponse><Error><Type>Sender</Type><Code>NotImplementedByFake</Code><Message>fake</Message></Error><RequestId>1</RequestId></ErrorResponse>')
