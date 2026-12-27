@@ -29,6 +29,8 @@ pub struct Res<'a> {
     /// Attributes that nobody wrote. They hold the provider's default
     pub defaults: Vec<String>,
     pub region: Option<String>,
+    /// Where it goes: the provider block, when the region is not known
+    pub place: String,
     pub kids: Vec<(String, usize)>,
 }
 fn bare(a: &str) -> String {
@@ -36,11 +38,6 @@ fn bare(a: &str) -> String {
     R.get_or_init(|| Regex::new(r"\[[^\]]*\]").unwrap())
         .replace_all(a, "")
         .into_owned()
-}
-
-/// Whether the value is written directly in the expression. The caller may have made anything else null, for example a variable
-fn literal(e: Option<&Value>) -> bool {
-    e.is_some_and(|e| e.get("constant_value").is_some())
 }
 
 /// How to take a value that may or may not be written. Only findings that occur both ways are trusted
@@ -267,8 +264,8 @@ impl Resolver<'_> {
                 }
                 continue;
             }
-            // The provider may have put false or 0 in an attribute that was given null
-            if falsy && !literal(e) && e.is_some() && self.maybe == Maybe::Absent {
+            // Most of the provider does not send false, 0 or an empty text, even when it is written. It may also come from null
+            if falsy && !KEEP.contains(&k.as_str()) && e.is_some() && self.maybe == Maybe::Absent {
                 continue;
             }
             if !a.is_null() {
@@ -276,6 +273,36 @@ impl Resolver<'_> {
             }
         }
         Value::Object(o)
+    }
+}
+/// What the provider sends for some values is not what is written
+fn sent(ty: &str, vals: &mut Value) {
+    match ty {
+        // The capacity is left out when it means nothing
+        "aws_dynamodb_table" if vals["billing_mode"] == "PAY_PER_REQUEST" => {
+            let v = vals.as_object_mut().unwrap();
+            let mut l = vec![];
+            for (k, x) in v.iter_mut() {
+                if k == "global_secondary_index" {
+                    l = x.as_array_mut().into_iter().flatten().collect();
+                }
+            }
+            for x in l.into_iter().filter_map(Value::as_object_mut) {
+                x.remove("read_capacity");
+                x.remove("write_capacity");
+            }
+            v.remove("read_capacity");
+            v.remove("write_capacity");
+        }
+        // A rule with a filter always has a priority
+        "aws_s3_bucket_replication_configuration" => {
+            for r in vals["rule"].as_array_mut().into_iter().flatten() {
+                if let Some(r) = r.as_object_mut().filter(|r| r.contains_key("filter")) {
+                    r.entry("priority").or_insert(json!(0));
+                }
+            }
+        }
+        _ => {}
     }
 }
 pub fn id(i: usize) -> String {
@@ -313,16 +340,12 @@ pub fn children(d: &Data) -> HashMap<&str, Vec<(&str, &Value)>> {
 pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Vec<Res<'a>> {
     let mut cfg = HashMap::new();
     configs(&plan["configuration"]["root_module"], "", &mut cfg);
-    let default_region = plan["configuration"]["provider_config"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .find(|(_, p)| p["name"] == "aws" && p.get("alias").is_none())
-        .and_then(|(_, p)| {
-            p["expressions"]["region"]["constant_value"]
-                .as_str()
-                .map(String::from)
-        });
+    // Before version 6 of the provider, the region is only in the provider block
+    let region = |c: Option<&&Value>| {
+        let p = &plan["configuration"]["provider_config"][c?["provider_config_key"].as_str()?];
+        let r = p["expressions"]["region"]["constant_value"].as_str()?;
+        Some(r.to_string())
+    };
     let mut rs: Vec<Res> = vec![];
     for rc in plan["resource_changes"].as_array().into_iter().flatten() {
         if rc["mode"] != "managed"
@@ -351,10 +374,15 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
             vals: Value::Null,
             vague: vec![],
             defaults: vec![],
+            place: cfg
+                .get(&bare(addr))
+                .and_then(|c| c["provider_config_key"].as_str())
+                .unwrap_or("")
+                .into(),
             region: rc["change"]["after"]["region"]
                 .as_str()
                 .map(String::from)
-                .or(default_region.clone()),
+                .or_else(|| region(cfg.get(&bare(addr)))),
             kids: vec![],
         });
     }
@@ -387,6 +415,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
             ("", d.computed.get(r.ty).unwrap_or(&none)),
             (&r.module, &ix(r.rc)),
         );
+        sent(r.ty, &mut r.vals);
         r.vague = cx.vague.take();
         r.defaults = cx.defaults.take();
     }

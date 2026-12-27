@@ -1,4 +1,4 @@
-# Shapes that are common in public configurations. Each of them once stopped a run for no good reason, except the last one
+# Shapes that are common in public configurations. Each of them once stopped a run for no good reason, except the one named wrong
 terraform {
   required_providers {
     aws = { source = "hashicorp/aws" }
@@ -141,4 +141,180 @@ resource "aws_cloudfront_distribution" "d" {
     geo_restriction { restriction_type = "none" }
   }
   viewer_certificate { cloudfront_default_certificate = true }
+}
+
+# The provider does not send these
+resource "aws_dynamodb_table" "demand" {
+  name           = "demand"
+  billing_mode   = "PAY_PER_REQUEST"
+  hash_key       = "id"
+  read_capacity  = 0
+  write_capacity = 0
+  attribute {
+    name = "id"
+    type = "S"
+  }
+  attribute {
+    name = "kind"
+    type = "S"
+  }
+  global_secondary_index {
+    name            = "kind"
+    hash_key        = "kind"
+    projection_type = "ALL"
+    read_capacity   = 1
+    write_capacity  = 1
+  }
+}
+resource "aws_sqs_queue" "plain" {
+  name                        = "plain"
+  fifo_queue                  = false
+  content_based_deduplication = false
+}
+resource "aws_db_instance" "fixed" {
+  identifier                  = "fixed"
+  engine                      = "postgres"
+  engine_version              = "17"
+  instance_class              = "db.t4g.micro"
+  allocated_storage           = 20
+  max_allocated_storage       = 0
+  username                    = "owner"
+  manage_master_user_password = true
+  skip_final_snapshot         = true
+}
+resource "aws_s3_bucket_replication_configuration" "copy" {
+  bucket = aws_s3_bucket.b.id
+  role   = aws_iam_role.r.arn
+  rule {
+    status = "Enabled"
+    filter { prefix = "a/" }
+    delete_marker_replication { status = "Disabled" }
+    destination { bucket = "arn:aws:s3:::example-bucket-7654321" }
+  }
+}
+
+# A document that is not known until apply
+resource "aws_ssm_document" "session" {
+  name          = "session"
+  document_type = "Session"
+  content       = <<-DOC
+    {
+      "schemaVersion": "1.0",
+      "sessionType": "Standard_Stream",
+      "inputs": { "kmsKeyId": "${aws_kms_key.primary.arn}" }
+    }
+  DOC
+}
+
+# The other Region, and things that this Region does not have
+provider "aws" {
+  alias                       = "west"
+  region                      = "us-west-2"
+  access_key                  = "x"
+  secret_key                  = "x"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+  skip_metadata_api_check     = true
+}
+resource "aws_kms_key" "primary" {
+  multi_region = true
+}
+resource "aws_kms_replica_key" "west" {
+  provider        = aws.west
+  primary_key_arn = aws_kms_key.primary.arn
+}
+resource "aws_vpc_endpoint" "west" {
+  provider          = aws.west
+  vpc_id            = "vpc-12345678"
+  service_name      = "com.amazonaws.us-west-2.sts"
+  vpc_endpoint_type = "Interface"
+}
+resource "aws_inspector_resource_group" "g" {
+  tags = { a = "b" }
+}
+resource "aws_inspector_assessment_target" "t" {
+  name               = "t"
+  resource_group_arn = aws_inspector_resource_group.g.arn
+}
+resource "aws_inspector_assessment_template" "t" {
+  name               = "t"
+  target_arn         = aws_inspector_assessment_target.t.arn
+  duration           = 3600
+  rules_package_arns = ["arn:aws:inspector:us-east-1:316112463485:rulespackage/0-gEjTy7T7"]
+}
+resource "aws_cloudwatch_event_rule" "weekly" {
+  name                = "weekly"
+  schedule_expression = "rate(7 days)"
+}
+resource "aws_cloudwatch_event_target" "inspect" {
+  rule     = aws_cloudwatch_event_rule.weekly.name
+  arn      = aws_inspector_assessment_template.t.arn
+  role_arn = aws_iam_role.r.arn
+}
+
+# Two unknown values are not the same value
+resource "aws_batch_compute_environment" "c" {
+  for_each = toset(["a", "b"])
+  name     = each.key
+  type     = "MANAGED"
+  compute_resources {
+    type               = "FARGATE"
+    max_vcpus          = 4
+    subnets            = ["subnet-12345678"]
+    security_group_ids = ["sg-12345678"]
+  }
+}
+locals {
+  environments = { 0 = "a", 1 = "b" }
+}
+resource "aws_batch_job_queue" "q" {
+  name     = "q"
+  state    = "ENABLED"
+  priority = 1
+  dynamic "compute_environment_order" {
+    for_each = local.environments
+    content {
+      order               = compute_environment_order.key
+      compute_environment = aws_batch_compute_environment.c[compute_environment_order.value].arn
+    }
+  }
+}
+resource "aws_route53_zone" "z" {
+  name = "example.org"
+}
+resource "aws_route53_record" "short" {
+  zone_id = aws_route53_zone.z.zone_id
+  name    = "www"
+  type    = "A"
+  ttl     = 60
+  records = ["192.0.2.1"]
+}
+resource "aws_apigatewayv2_api" "http" {
+  name          = "http"
+  protocol_type = "HTTP"
+}
+resource "aws_apigatewayv2_stage" "http" {
+  api_id = aws_apigatewayv2_api.http.id
+  name   = "$default"
+  default_route_settings {
+    logging_level          = "INFO"
+    throttling_burst_limit = 10
+    throttling_rate_limit  = 10
+  }
+}
+
+# One subnet is enough in a Local Zone
+resource "aws_subnet" "local" {
+  vpc_id            = "vpc-12345678"
+  cidr_block        = "10.0.1.0/24"
+  availability_zone = "us-east-1-bos-1a"
+}
+resource "aws_lb" "local" {
+  name               = "local"
+  load_balancer_type = "application"
+  subnets            = [aws_subnet.local.id]
+}
+resource "aws_s3_bucket_versioning" "b" {
+  bucket = aws_s3_bucket.b.id
+  versioning_configuration { status = "Enabled" }
 }

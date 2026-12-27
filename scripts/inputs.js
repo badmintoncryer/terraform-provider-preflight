@@ -43,7 +43,11 @@ const cloudformation = lazy(() => {
       case 'tag':
         return { k: 'obj', props: { Key: { k: 'string' }, Value: { k: 'string' } } };
       case 'union':
-        return type(['ref', 'array'].map((k) => t.types.find((x) => x.type === k)).find(Boolean) || t.types[0], seen);
+        return {
+          ...type(['ref', 'array'].map((k) => t.types.find((x) => x.type === k)).find(Boolean) || t.types[0], seen),
+          // Text or a document. A rule looks into the document
+          ...(t.types.some((x) => x.type === 'json') && { doc: true }),
+        };
       default:
         return { k: t.type };
     }

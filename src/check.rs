@@ -1,6 +1,6 @@
 //! Runs the rules, and turns the findings back into Terraform names and file lines
 use crate::{
-    convert,
+    convert::{self, UNKNOWN},
     data::data,
     hcl::{self, Tree},
     plan::{self, Maybe, id, native},
@@ -116,6 +116,24 @@ fn refs(v: &Value, out: &mut BTreeSet<String>) {
             }
             o.values().for_each(|x| refs(x, out))
         }
+        _ => {}
+    }
+}
+/// Replaces what is unknown, and what refers to something that is not in the list
+fn blur(v: &mut Value, here: Option<&BTreeSet<String>>, new: &mut impl FnMut() -> Value) {
+    let gone = |l: &Value| {
+        let l = l.as_str().unwrap_or("");
+        l == UNKNOWN || here.is_some_and(|h| !h.contains(l))
+    };
+    if convert::is_fn(v)
+        && (v.get("Ref").is_some_and(gone) || v.get("Fn::GetAtt").is_some_and(|x| gone(&x[0])))
+    {
+        *v = new();
+        return;
+    }
+    match v {
+        Value::Array(a) => a.iter_mut().for_each(|x| blur(x, here, new)),
+        Value::Object(o) => o.values_mut().for_each(|x| blur(x, here, new)),
         _ => {}
     }
 }
@@ -305,7 +323,7 @@ fn pass(
     }
     let mut info: HashMap<String, Info> = HashMap::new();
     let mut names = HashMap::new();
-    let mut docs: BTreeMap<Option<String>, Map<String, Value>> = BTreeMap::new();
+    let mut docs: BTreeMap<(Option<String>, &str), Map<String, Value>> = BTreeMap::new();
     let mut rep = Report {
         findings: vec![],
         resources: rs.len(),
@@ -317,7 +335,8 @@ fn pass(
     };
     let mut types: BTreeSet<String> = BTreeSet::new();
     for (i, r) in rs.iter().enumerate() {
-        let doc = docs.entry(r.region.clone()).or_default();
+        let place = r.region.as_ref().map_or(r.place.as_str(), |_| "");
+        let doc = docs.entry((r.region.clone(), place)).or_default();
         names.insert(id(i), r.addr.to_string());
         names.insert(native(i), r.addr.to_string());
         let raw: Map<String, Value> = r
@@ -446,7 +465,22 @@ fn pass(
         s.push('\n');
     }
     let sv = SchemaValidator::default();
-    for (region, res) in docs {
+    for ((region, _), mut res) in docs {
+        let here: BTreeSet<String> = res.keys().cloned().collect();
+        let mut n = 0;
+        for (l, r) in &mut res {
+            // The rules cannot see a resource of another region or one that has no counterpart
+            let here = (!l.ends_with("Raw")).then_some(&here);
+            blur(&mut r["Properties"], here, &mut || {
+                // Two unknown values may be the same or not, so a finding has to hold with both
+                n += usize::from(maybe == Maybe::Absent);
+                json!({"Ref": format!("{UNKNOWN}{}", if n == 0 { String::new() } else { n.to_string() })})
+            });
+        }
+        let params: Map<String, Value> = std::iter::once(UNKNOWN.to_string())
+            .chain((1..=n).map(|i| format!("{UNKNOWN}{i}")))
+            .map(|k| (k, json!({"Type": "String"})))
+            .collect();
         let mut custom: Vec<ExternalRuleSource> = d
             .libs
             .iter()
@@ -472,9 +506,7 @@ fn pass(
             custom_rules: custom,
             ..Default::default()
         })?;
-        let doc = serde_json::to_vec(
-            &json!({"Resources": res, "Parameters": {"TfUnknown": {"Type": "String"}}}),
-        )?;
+        let doc = serde_json::to_vec(&json!({"Resources": res, "Parameters": params}))?;
         let out =
             validate_bytes_with_path(&e, &sv, &doc, ValidateConfig::default(), "plan.json".into())?;
         for x in out
@@ -485,6 +517,25 @@ fn pass(
             let Some(inf) = x.entity.as_ref().and_then(|e| info.get(&e.logical_id)) else {
                 continue;
             };
+            // It judges a value that is not known yet
+            if x.message.contains(UNKNOWN) {
+                continue;
+            }
+            // One subnet is enough in a Local Zone and on an Outpost
+            if x.rule_id == "pf-elbv2-alb-subnet-count" {
+                let mut to = BTreeSet::new();
+                refs(&inf.props, &mut to);
+                let small = |r: &plan::Res| {
+                    let zone = r.vals["availability_zone"].as_str().unwrap_or("");
+                    zone.split('-').count() > 4 || !r.vals["outpost_arn"].is_null()
+                };
+                if to
+                    .iter()
+                    .any(|l| info.get(l).is_some_and(|i| small(&rs[i.i])))
+                {
+                    continue;
+                }
+            }
             let path = x.property_path.clone().unwrap_or_default();
             let pp = path.strip_prefix("Properties.").unwrap_or("");
             let ps: Vec<&str> = if pp.is_empty() {

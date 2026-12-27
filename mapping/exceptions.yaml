@@ -11,6 +11,9 @@ off:
   pf-elbv2-tg-attr-dereg-delay-lambda: The provider does not send deregistration_delay when the target is a Lambda function
   pf-s3-bucket-namespace-account-regional-name: In Terraform, a name of the required form can be written directly in bucket
   pf-lambda-url-qualifier-permission-match: Fires when the function also has a permission without a qualifier, which is fine next to one for the alias. AWS does not reject it either
+  pf-apigwv2-http-execution-logs: The provider does not send logging_level for an HTTP API
+  pf-route53-record-name-outside-zone: The provider adds the name of the zone when a record name lacks it
+  pf-wafv2-logging-unique: The provider calls PutLoggingConfiguration, which replaces the configuration instead of failing
   # Limits of CloudFormation or its resource handlers, not of the AWS API that the provider calls
   pf-ssm-parameter-enums: SecureString is only impossible in CloudFormation
   pf-events-rule-name-duplicate: The provider calls PutRule, which updates a rule of the same name instead of failing

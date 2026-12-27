@@ -42,7 +42,9 @@ for (const [ct, m] of Object.entries(json(mapping('auto.json')))) {
 }
 /** Attributes whose value the provider or AWS may decide. Unknown in the plan does not mean that they were written */
 const computed = (b, at = '') => [
-  ...Object.entries(b.attributes ?? {}).filter(([, a]) => a.computed).map(([k]) => at + k),
+  ...Object.entries(b.attributes ?? {})
+    .filter(([, a]) => a.computed)
+    .map(([k]) => at + k),
   // The schema does not say whether the provider may decide a block, so all blocks are listed. A trailing . tells them from attributes
   ...Object.entries(b.block_types ?? {}).flatMap(([k, x]) => [`${at}${k}.`, ...computed(x.block, `${at}${k}.`)]),
 ];
@@ -52,7 +54,11 @@ const body = (rego) => rego.replace(/^(?:package|import)\s.*\n/gm, '');
  * Some rules use helper functions that are defined in the file of another rule. Only the relevant rules are loaded at run time,
  * so the definitions are copied to make each rule work alone (Rego allows the same definition twice).
  */
-const chunks = (rego) => body(rego).split(/\n(?=[^\s})#])/).map((c) => [c.match(/^\s*(?:default\s+)?(_pf_\w+)/)?.[1], c]).filter(([n]) => n);
+const chunks = (rego) =>
+  body(rego)
+    .split(/\n(?=[^\s})#])/)
+    .map((c) => [c.match(/^\s*(?:default\s+)?(_pf_\w+)/)?.[1], c])
+    .filter(([n]) => n);
 const helpers = new Map(); // name -> definition
 for (const r of bundle.rules) for (const [n, c] of chunks(r.rego)) helpers.set(n, [...(helpers.get(n) ?? []), c]);
 const shared = new Set(bundle.libs.flatMap((l) => chunks(l.rego).map(([n]) => n)));
@@ -103,7 +109,11 @@ const data = {
     rego: usable.has(r.id) ? alone(r.rego) : undefined,
   })),
   provider: json(mapping('provider.json')),
-  computed: Object.fromEntries(Object.entries(terraform()).map(([t, s]) => [t, computed(s.block)]).filter(([, l]) => l.length)),
+  computed: Object.fromEntries(
+    Object.entries(terraform())
+      .map(([t, s]) => [t, computed(s.block)])
+      .filter(([, l]) => l.length),
+  ),
   map,
 };
 const out = path.join(ROOT, 'data', 'data.json.gz');

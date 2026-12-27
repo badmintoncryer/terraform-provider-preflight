@@ -2925,7 +2925,7 @@
    {"c":"Source.SourceDetails[].EventSource","t":"source[0].source_detail[].event_source","ck":"string","tk":"string","how":"exact"},
    {"c":"Source.SourceDetails[].MaximumExecutionFrequency","t":"source[0].source_detail[].maximum_execution_frequency","ck":"string","tk":"string","how":"exact"},
    {"c":"Source.SourceDetails[].MessageType","t":"source[0].source_detail[].message_type","ck":"string","tk":"string","how":"exact"},
-   {"c":"InputParameters","t":"input_parameters","ck":"string","tk":"string","how":"exact"},
+   {"c":"InputParameters","t":"input_parameters","ck":"string","tk":"string","doc":true,"how":"exact"},
    {"c":"ConfigRuleName","t":"name","ck":"string","tk":"string","how":"stripped"}
  ]},
  "AWS::DirectoryService::MicrosoftAD": {"tf":"aws_directory_service_directory","how":"manual","pairs":[
@@ -3623,7 +3623,7 @@
    {"c":"DeploymentConfiguration.LifecycleHooks[].LifecycleStages","t":"deployment_configuration[0].lifecycle_hook[].lifecycle_stages","ck":"slist","tk":"list","how":"sub-exact"},
    {"c":"DeploymentConfiguration.LifecycleHooks[].TargetType","t":"deployment_configuration[0].lifecycle_hook[].target_type","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"DeploymentConfiguration.LifecycleHooks[].HookTargetArn","t":"deployment_configuration[0].lifecycle_hook[].hook_target_arn","ck":"string","tk":"string","how":"sub-exact"},
-   {"c":"DeploymentConfiguration.LifecycleHooks[].HookDetails","t":"deployment_configuration[0].lifecycle_hook[].hook_details","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DeploymentConfiguration.LifecycleHooks[].HookDetails","t":"deployment_configuration[0].lifecycle_hook[].hook_details","ck":"string","tk":"string","doc":true,"how":"sub-exact"},
    {"c":"DeploymentConfiguration.LifecycleHooks[].RoleArn","t":"deployment_configuration[0].lifecycle_hook[].role_arn","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"DeploymentConfiguration.Strategy","t":"deployment_configuration[0].strategy","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"DeploymentConfiguration.LinearConfiguration.StepBakeTimeInMinutes","t":"deployment_configuration[0].linear_configuration[0].step_bake_time_in_minutes","ck":"integer","tk":"string","how":"sub-exact"},
@@ -5160,7 +5160,7 @@
  ]},
  "AWS::Logs::ResourcePolicy": {"tf":"aws_cloudwatch_log_resource_policy","how":"auto","pairs":[
    {"c":"PolicyName","t":"policy_name","ck":"string","tk":"string","how":"exact"},
-   {"c":"PolicyDocument","t":"policy_document","ck":"string","tk":"string","how":"exact"}
+   {"c":"PolicyDocument","t":"policy_document","ck":"string","tk":"string","doc":true,"how":"exact"}
  ]},
  "AWS::MediaConvert::Queue": {"tf":"aws_media_convert_queue","how":"auto","pairs":[
    {"c":"Status","t":"status","ck":"string","tk":"string","how":"exact"},
@@ -6354,7 +6354,7 @@
  ]},
  "AWS::SSM::Document": {"tf":"aws_ssm_document","how":"auto","pairs":[
    {"c":"DocumentFormat","t":"document_format","ck":"string","tk":"string","how":"exact"},
-   {"c":"Content","t":"content","ck":"string","tk":"string","how":"exact"},
+   {"c":"Content","t":"content","ck":"string","tk":"string","doc":true,"how":"exact"},
    {"c":"TargetType","t":"target_type","ck":"string","tk":"string","how":"exact"},
    {"c":"DocumentType","t":"document_type","ck":"string","tk":"string","how":"exact"},
    {"c":"VersionName","t":"version_name","ck":"string","tk":"string","how":"exact"},

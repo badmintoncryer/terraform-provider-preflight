@@ -210,7 +210,10 @@ function toCfn(ct, m, vals, opt = {}) {
     for (let [idx, v] of walk(vals, ts)) {
       if (opt.skip && opt.skip(p.t, idx, v)) continue;
       if (p.ck === 'tags' && isObj(v) && !isFn(v)) v = Object.entries(v).map(([Key, Value]) => ({ Key, Value }));
-      else if (p.ck && (p.ck.startsWith('whole:') || p.ck === 'json') && p.tk === 'string' && isFn(v)) {
+      else if (
+        (p.ck && (p.ck.startsWith('whole:') || p.ck === 'json') && p.tk === 'string' && isFn(v)) ||
+        (v && v.Ref === 'TfUnknown' && (p.ck === 'json' || p.doc))
+      ) {
         (opt.unk = opt.unk || []).push(p.t);
         continue;
       } else if (p.ck && p.ck.startsWith('whole:') && isObj(v) && v.__json !== undefined)

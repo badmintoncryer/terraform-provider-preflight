@@ -102,7 +102,7 @@ function cleaves(props, pre = [], d = 0) {
         const q = [...p.slice(0, -1), { ...p[p.length - 1], l: true }];
         if (t.el.k === 'obj') o.push(...cleaves(t.el.props, q, d + 1));
         else o.push({ p: q.map((s, i) => (i === q.length - 1 ? { ...s, l: false } : s)), k: 'slist' });
-      } else o.push({ p, k: t.k });
+      } else o.push({ p, k: t.k, doc: t.doc });
     };
     if (k === 'Tags') o.push({ p: [...pre, { n: k }], k: 'tags' });
     else walk(v, [...pre, { n: k }]);
@@ -259,7 +259,14 @@ function match(cl, tl, rt) {
         const ts_ = pstr(t.p);
         if (used.has('t' + ts_.replace(/\[0\]/g, '[]'))) continue;
         if (out.some((o) => o.c === pstr(c.p) && !c.k.startsWith('whole:'))) continue;
-        out.push({ c: pstr(c.p), t: ts_, ck: c.k, tk: t.k, how: name });
+        out.push({
+          c: pstr(c.p),
+          t: ts_,
+          ck: c.k,
+          tk: t.k,
+          ...(c.k === 'string' && c.doc && { doc: true }),
+          how: name,
+        });
         used.add('c' + pstr(c.p) + c.k.startsWith('whole:'));
         used.add('t' + pstr(tl.find((x) => x.p.map((s) => s.n).join('.') === t.p.map((s) => s.n).join('.')).p));
         used.add('t' + ts_);

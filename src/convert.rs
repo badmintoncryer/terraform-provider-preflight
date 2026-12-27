@@ -48,8 +48,9 @@ pub fn empty(v: &Value) -> bool {
         _ => false,
     }
 }
+pub const UNKNOWN: &str = "TfUnknown";
 pub fn unknown() -> Value {
-    json!({"Ref": "TfUnknown"})
+    json!({"Ref": UNKNOWN})
 }
 
 pub fn walk<'a>(
@@ -353,7 +354,9 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
                         .map(|(k, x)| json!({"Key": k, "Value": x}))
                         .collect(),
                 );
-            } else if (whole || ck == "json") && tk == "string" && is_fn(&v) {
+            } else if (whole || ck == "json") && tk == "string" && is_fn(&v)
+                || v == unknown() && (ck == "json" || p.get("doc").is_some())
+            {
                 unk.push(t.to_string());
                 continue;
             } else if whole && v.is_string() {
