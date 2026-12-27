@@ -16,7 +16,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: Swatinem/rust-cache@v2
+      # The version before the survey found anything
+      - run: git worktree add -q ../old ed0b431 && cd ../old && cargo build --release --locked --target-dir ../old-target && cp ../old-target/release/tfpf "$GITHUB_WORKSPACE/survey/tfpf-old"
       - run: cargo build --release --locked && cp target/release/tfpf survey/ && cp tests/corpus/fake-aws.py survey/
       - uses: actions/upload-artifact@v7
         with:
@@ -49,7 +52,7 @@ jobs:
         run: |
           sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
           sudo useradd -m surveyor
-          sudo cp -r survey /opt/survey && sudo chmod -R a+rX /opt/survey && sudo chmod a+x /opt/survey/tfpf /opt/survey/plan.sh
+          sudo cp -r survey /opt/survey && sudo chmod -R a+rX /opt/survey && sudo chmod a+x /opt/survey/tfpf /opt/survey/tfpf-old /opt/survey/plan.sh
           sudo cp "$(command -v terraform)" /usr/local/bin/terraform
           chmod o-rwx "$HOME"
           . /opt/survey/settings

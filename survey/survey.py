@@ -8,7 +8,10 @@ providers, has no network (plan.sh). Data sources are put off until apply, so ex
 import concurrent.futures as cf
 import glob
 import hashlib
+import base64
+import io
 import json
+import tarfile
 import os
 import random
 import re
@@ -222,6 +225,12 @@ def one(repo, name, d, i, v, region):
     plan = json.loads(read(w + '/plan.json'))
     rc = {x['address']: x for x in plan.get('resource_changes', []) if x['mode'] == 'managed' and x['type'].startswith('aws_')}
     r.update(stage='checked', errored=bool(plan.get('errored')), resources=len(rc), types=sorted({x['type'] for x in rc.values()}))
+    # The version before the survey, to count what it got wrong
+    run(['sh', '-c', f'"{TFPF}-old" -C . --plan plan.json --format json > old.json 2> /dev/null'], w, 120)
+    try:
+        r['old'] = json.loads(read(w + '/old.json'))['findings']
+    except ValueError:
+        r['old'] = None
     t = time.time()
     c, _ = run(['sh', '-c', f'"{TFPF}" -C . --plan plan.json --format json > out.json 2> err.txt'], w, 120)
     r['t_check'], r['exit'] = round(time.time() - t, 2), c
@@ -229,6 +238,7 @@ def one(repo, name, d, i, v, region):
         o = json.loads(read(w + '/out.json'))
     except ValueError:
         r['crash'] = read(w + '/err.txt')[-600:]
+        r['pack'] = pack(repo, w, mods)
         return r
     r['rules'] = o['rulesChecked']
     r['findings'] = []
@@ -240,7 +250,22 @@ def one(repo, name, d, i, v, region):
         top = next((j for j in range(at, -1, -1) if re.match(r'(resource|module)\s', ls[j])), at) if src else 0
         r['findings'].append(dict(sev=f['severity'], unsure=f['unsure'], rule=f['rule'], address=f['address'], file=os.path.relpath(os.path.join(w, f['file']), repo) if f['file'] else '', line=f['line'],
                                   message=f['message'], after=json.dumps(x.get('after'))[:2500], unknown=json.dumps(x.get('after_unknown'))[:1500], src='\n'.join(ls[top:top + 70])[:3500] if src else ''))
+    if r['findings'] or r['old']:
+        r['pack'] = pack(repo, w, mods)
     return r
+
+
+def pack(repo, w, mods):
+    """What the tool read, to try a fix without another survey: [directory, .tar.xz]"""
+    ds = {w} | {os.path.normpath(os.path.join(w, m['Dir'])) for m in mods}
+    fs = {f for d in ds for f in glob.glob(glob.escape(d) + '/*.tf')} | {w + x for x in ('/plan.json', '/.terraform.lock.hcl', '/.terraform/modules/modules.json')}
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode='w:xz') as t:
+        for f in sorted(fs):
+            if os.path.isfile(f) and not os.path.islink(f) and f.startswith(repo + '/'):
+                t.add(f, os.path.relpath(f, repo))
+    b = b.getvalue()
+    return [os.path.relpath(w, repo), base64.b64encode(b).decode() if len(b) < 600000 else '']
 
 
 def survey(name, info):
