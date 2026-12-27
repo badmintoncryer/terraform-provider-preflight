@@ -318,6 +318,8 @@ fn pass(
         src: BTreeMap<String, String>,
         props: Value,
         miss: Vec<String>,
+        /// Documents that are written but not known until apply
+        unk: Vec<String>,
         /// Some of it is not known until apply, and the rules cannot see that
         opaque: bool,
     }
@@ -357,6 +359,7 @@ fn pass(
                 src: BTreeMap::new(),
                 props: Value::Null,
                 miss: vec![],
+                unk: vec![],
                 opaque: false,
             },
         );
@@ -382,7 +385,7 @@ fn pass(
             rep.opaque.push((r.addr.into(), o.unk.clone()))
         }
         let opaque = !o.unk.is_empty() || !r.vague.is_empty();
-        miss.extend(o.unk);
+        miss.extend(o.unk.iter().cloned());
         miss.extend(r.vague.iter().cloned());
         // The same for the separate resources that were brought into this one
         for (key, k) in &r.kids {
@@ -411,6 +414,7 @@ fn pass(
                 src: o.src,
                 props: o.props,
                 miss,
+                unk: o.unk,
                 opaque,
             },
         );
@@ -591,6 +595,10 @@ fn pass(
                     .split_once('.')
                     .map(|x| x.1.to_string())
                     .unwrap_or_default()
+            }
+            // It says that something is missing, but it is there and only not known until apply
+            if inf.unk.contains(&t) {
+                continue;
             }
             // AWS has already accepted a resource that does not change
             let noop = |i: usize| rs[i].rc["change"]["actions"] == json!(["no-op"]);
