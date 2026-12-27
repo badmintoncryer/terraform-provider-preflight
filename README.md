@@ -52,7 +52,8 @@ To skip it, put this on the line above:
   shared with [cdk-preflight](https://github.com/badmintoncryer/cdk-preflight). Nearly all carry the error AWS returned when the failing case was deployed.
 - **Stays out of the provider's way.** Checks that your version of the AWS provider already does are skipped.
 
-> **Status: no release yet.** Until the first one, build it with `cargo build --release`.
+> **Status: 0.x, so expect rough edges.** If a finding is wrong, [skip the rule](#skip-a-rule) and please
+> [open an issue](https://github.com/badmintoncryer/terraform-provider-preflight/issues).
 
 ## Skip a rule
 
