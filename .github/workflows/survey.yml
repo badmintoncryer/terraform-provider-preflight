@@ -1,0 +1,68 @@
+# Runs the rules on public Terraform configurations, to find false positives. Only on this branch: it runs code of other people,
+# so it must not be able to touch the caches that main and the releases use.
+name: survey
+on:
+  push:
+    branches: [survey-api-names]
+permissions:
+  contents: read
+concurrency:
+  group: survey-api-names
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # main, before the new rules
+      - run: git worktree add -q ../old da2bab1 && cd ../old && cargo build --release --locked --target-dir ../old-target && cp ../old-target/release/tfpf "$GITHUB_WORKSPACE/survey/tfpf-old"
+      - run: cargo build --release --locked && cp target/release/tfpf survey/ && cp tests/corpus/fake-aws.py survey/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: survey
+          path: survey
+          retention-days: 1
+  run:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    # No token at all in the place that runs what others wrote
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: survey
+          path: survey
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_wrapper: false
+      # A user without rights: no sudo, no docker, nothing of the runner readable. plan.sh also takes the network away
+      - name: survey
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          sudo useradd -m surveyor
+          sudo cp -r survey /opt/survey && sudo chmod -R a+rX /opt/survey && sudo chmod a+x /opt/survey/tfpf /opt/survey/tfpf-old /opt/survey/plan.sh
+          sudo cp "$(command -v terraform)" /usr/local/bin/terraform
+          chmod o-rwx "$HOME"
+          . /opt/survey/settings
+          sudo -u surveyor env -i HOME=/home/surveyor PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 SURVEY_MINUTES="$MINUTES" SAMPLE="$SAMPLE" \
+            python3 /opt/survey/survey.py /opt/survey/repos.json "$SHARD" "$SHARDS" /opt/survey/tfpf /home/surveyor/out.jsonl | awk 'NR % 10 == 0'
+      # The log is public. Who made which mistake is not for everyone to read, so the results are encrypted for the maintainer
+      - name: results
+        if: always()
+        run: |
+          openssl rand -hex 32 > key
+          sudo cat /home/surveyor/out.jsonl | xz -9 | openssl enc -aes-256-cbc -pbkdf2 -pass file:key -out out.enc
+          echo "KEY $(openssl pkeyutl -encrypt -pubin -inkey survey/results.pub -in key | base64 -w0)"
+          base64 -w 4000 out.enc | sed 's/^/DATA /'
