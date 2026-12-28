@@ -5,6 +5,7 @@ mod hcl;
 mod plan;
 mod provider;
 mod report;
+mod shapes;
 use anyhow::{Context, Result, bail};
 use std::{
     collections::BTreeSet,

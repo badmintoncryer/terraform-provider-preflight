@@ -1,6 +1,6 @@
 //! Extracts from the plan JSON only the values that the user wrote
 use crate::{
-    convert::{is_fn, unknown},
+    convert::{empty, is_fn, unknown},
     data::Data,
     hcl::{self, Index, Tree},
 };
@@ -26,12 +26,18 @@ pub struct Res<'a> {
     pub cfg: Option<&'a Value>,
     pub vals: Value,
     pub vague: Vec<String>,
+    /// Separate resources that may or may not belong to this one
+    pub loose: Vec<String>,
     /// Attributes that nobody wrote. They hold the provider's default
     pub defaults: Vec<String>,
     pub region: Option<String>,
     /// Where it goes: the provider block, when the region is not known
     pub place: String,
     pub kids: Vec<(String, usize)>,
+    /// The resources that this one refers to or depends on, so that they exist before it
+    pub after: BTreeSet<usize>,
+    /// Which AWS account it goes to, when the plan tells
+    pub account: Option<String>,
 }
 fn bare(a: &str) -> String {
     static R: OnceLock<Regex> = OnceLock::new();
@@ -306,6 +312,11 @@ fn sent(ty: &str, vals: &mut Value) {
         {
             vals.as_object_mut().unwrap().remove("target_health_state");
         }
+        // -1 stands for no limit, and is not sent
+        "aws_lambda_function" if vals["reserved_concurrent_executions"] == -1 => {
+            let v = vals.as_object_mut().unwrap();
+            v.remove("reserved_concurrent_executions");
+        }
         // A rule with a filter always has a priority
         "aws_s3_bucket_replication_configuration" => {
             for r in vals["rule"].as_array_mut().into_iter().flatten() {
@@ -315,6 +326,28 @@ fn sent(ty: &str, vals: &mut Value) {
             }
         }
         _ => {}
+    }
+}
+/// A plan does not show what is written to x_wo. It takes the place of x, unless it came from elsewhere and may be null
+fn write_only(vals: &mut Value, written: &Value, maybe: Maybe) {
+    let Some(vals) = vals.as_object_mut() else {
+        return;
+    };
+    for (k, e) in written.as_object().into_iter().flatten() {
+        if let Some(x) = k.strip_suffix("_wo") {
+            let v = vals.entry(x).or_insert(Value::Null);
+            let there = maybe == Maybe::Written || e.get("constant_value").is_some();
+            if empty(v) && there {
+                *v = unknown();
+            }
+        } else if let (Some(l), Some(e)) = (vals.get_mut(k), e.as_array())
+            && let Some(l) = l.as_array_mut()
+            && l.len() == e.len()
+        {
+            l.iter_mut()
+                .zip(e)
+                .for_each(|(v, e)| write_only(v, e, maybe));
+        }
     }
 }
 pub fn id(i: usize) -> String {
@@ -349,6 +382,79 @@ pub fn children(d: &Data) -> HashMap<&str, Vec<(&str, &Value)>> {
     child
 }
 
+fn provider_key(cfg: Option<&Value>) -> &str {
+    cfg.and_then(|c| c["provider_config_key"].as_str())
+        .unwrap_or("")
+}
+/// The account that each provider block works in, as far as the plan tells
+fn accounts(plan: &Value, cfg: &HashMap<String, &Value>) -> HashMap<String, String> {
+    fn go<'a>(m: &'a Value, out: &mut Vec<&'a Value>) {
+        out.extend(m["resources"].as_array().into_iter().flatten());
+        for c in m["child_modules"].as_array().into_iter().flatten() {
+            go(c, out)
+        }
+    }
+    let of_arn = |v: &Value| v.as_str()?.split(':').nth(4).map(String::from);
+    let mut seen: HashMap<String, BTreeSet<String>> = HashMap::new();
+    let mut see = |key: &str, id: Option<String>| {
+        if let Some(id) = id.filter(|i| i.len() == 12 && i.bytes().all(|b| b.is_ascii_digit())) {
+            seen.entry(key.into()).or_default().insert(id);
+        }
+    };
+    for (key, p) in plan["configuration"]["provider_config"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        let e = &p["expressions"];
+        see(
+            key,
+            of_arn(&e["assume_role"][0]["role_arn"]["constant_value"]),
+        );
+        if let [id] = e["allowed_account_ids"]["constant_value"]
+            .as_array()
+            .map_or(&[][..], |l| l)
+        {
+            see(key, id.as_str().map(String::from));
+        }
+    }
+    let mut state = vec![];
+    go(&plan["prior_state"]["values"]["root_module"], &mut state);
+    for r in state {
+        let addr = bare(r["address"].as_str().unwrap_or(""));
+        let key = provider_key(cfg.get(&addr).copied());
+        if key.is_empty() {
+            continue;
+        }
+        if r["type"] == "aws_caller_identity" {
+            see(key, r["values"]["account_id"].as_str().map(String::from));
+        } else if r["mode"] == "managed" {
+            see(key, of_arn(&r["values"]["arn"]));
+        }
+    }
+    // Something shared from another account would give a second one
+    seen.retain(|_, ids| ids.len() == 1);
+    seen.into_iter()
+        .map(|(k, ids)| (k, ids.into_iter().next().unwrap()))
+        .collect()
+}
+/// Everything that a resource names in its arguments and in depends_on
+fn mentions<'a>(v: &'a Value, out: &mut BTreeSet<&'a str>) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o {
+                if k == "references" || k == "depends_on" {
+                    out.extend(x.as_array().into_iter().flatten().filter_map(Value::as_str))
+                } else {
+                    mentions(x, out)
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| mentions(x, out)),
+        _ => {}
+    }
+}
+
 pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Vec<Res<'a>> {
     let mut cfg = HashMap::new();
     configs(&plan["configuration"]["root_module"], "", &mut cfg);
@@ -358,6 +464,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
         let r = p["expressions"]["region"]["constant_value"].as_str()?;
         Some(r.to_string())
     };
+    let accounts = accounts(plan, &cfg);
     let mut rs: Vec<Res> = vec![];
     for rc in plan["resource_changes"].as_array().into_iter().flatten() {
         if rc["mode"] != "managed"
@@ -385,6 +492,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
             mkey,
             vals: Value::Null,
             vague: vec![],
+            loose: vec![],
             defaults: vec![],
             place: cfg
                 .get(&bare(addr))
@@ -396,6 +504,10 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
                 .map(String::from)
                 .or_else(|| region(cfg.get(&bare(addr)))),
             kids: vec![],
+            after: BTreeSet::new(),
+            account: accounts
+                .get(provider_key(cfg.get(&bare(addr)).copied()))
+                .cloned(),
         });
     }
     let ix = |r: &Value| match &r["index"] {
@@ -428,8 +540,24 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
             (&r.module, &ix(r.rc)),
         );
         sent(r.ty, &mut r.vals);
+        if let Some(c) = r.cfg {
+            write_only(&mut r.vals, &c["expressions"], maybe);
+        }
         r.vague = cx.vague.take();
         r.defaults = cx.defaults.take();
+        let mut names = BTreeSet::new();
+        if let Some(c) = r.cfg {
+            mentions(c, &mut names)
+        }
+        for n in names {
+            let n = bare(n);
+            let mut l = n.split('.');
+            if let (Some(ty), Some(name)) = (l.next(), l.next())
+                && let Some(to) = cx.by.get(&format!("{}|{ty}.{name}", r.module))
+            {
+                r.after.extend(to.iter().map(|x| x.0))
+            }
+        }
     }
     // Bring separate resources (such as the S3 lifecycle) into their parent
     let child = children(d);
@@ -439,12 +567,24 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
                 c["link"].as_str().unwrap(),
                 d.map[*ct]["tf"].as_str().unwrap(),
             );
-            let e = tree
+            let body = tree
                 .resource(&rs[i].mkey, rs[i].ty, rs[i].name)
-                .and_then(|x| x.1.body.get_attribute(link))
-                .and_then(|a| hcl::reference(&a.value))
-                .filter(|r| r.ty == ptype);
+                .map(|x| &x.1.body);
+            // Any of these attributes may name the parent
+            let e = link.split('|').find_map(|l| {
+                let a = body?.get_attribute(l)?;
+                hcl::reference(&a.value).filter(|r| r.ty == ptype)
+            });
             let Some(p) = e.and_then(|r| cx.target(&r, &rs[i].module, &ix(rs[i].rc))) else {
+                // It may belong to any resource that has no name yet
+                if link.split('|').all(|l| rs[i].vals[l] == unknown()) {
+                    let what = format!("+{}", c["as"].as_str().unwrap());
+                    let module = rs[i].module.clone();
+                    let all = rs
+                        .iter_mut()
+                        .filter(|r| r.ty == ptype && r.module == module);
+                    all.for_each(|r| r.loose.push(what.clone()));
+                }
                 continue;
             };
             let (key, v) = (

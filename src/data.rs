@@ -12,6 +12,8 @@ pub struct Data {
     /// Rule -> the CloudFormation types and the property names that it or its helpers look at
     pub reads: BTreeMap<String, BTreeSet<String>>,
     pub map: BTreeMap<String, Value>,
+    /// CloudFormation types that stand for several resources of Terraform
+    pub groups: BTreeMap<String, Value>,
     pub provider: Value,
     /// Resource type -> attributes whose value the provider or AWS may decide
     pub computed: BTreeMap<String, BTreeSet<String>>,
@@ -47,6 +49,7 @@ pub fn data() -> &'static Data {
                 .iter()
                 .map(|(k, x)| (k.clone(), x.clone()))
                 .collect(),
+            groups: serde_json::from_value(v["groups"].take()).expect("embedded data"),
             provider: v["provider"].take(),
             computed: serde_json::from_value(v["computed"].take()).expect("embedded data"),
         }

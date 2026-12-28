@@ -15,5 +15,5 @@ ERROR tests/fixtures/replace/main.tf:41  aws_lb_target_group.new
   fix: Keep the timeout strictly below the interval
   rule: pf-elbv2-hc-timeout-interval
 
-3 resources, 50 rules checked: 3 errors, 0 warnings
-14 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+3 resources, 55 rules checked: 3 errors, 0 warnings
+9 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

@@ -17,7 +17,7 @@ For AWS on Terraform: find out that AWS will reject a setting **before** the old
   then rejects the new one, you are left with neither.
 - **It is already on main.** Part of the change is applied, the rest is not, and the fix has to go through review again.
 
-tf-preflight checks about 2,900 of these limits during `terraform plan` and stops there. It does not catch everything;
+tf-preflight checks about 3,500 of these limits during `terraform plan` and stops there. It does not catch everything;
 see [what it cannot see](#what-it-cannot-see).
 
 ## Use

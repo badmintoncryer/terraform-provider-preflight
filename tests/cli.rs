@@ -69,6 +69,14 @@ fn dynamic_block() {
     snapshot("dynamic", 1);
 }
 
+/// Several resources that a rule needs together, and arguments in another shape than the properties. No good may be in the findings
+#[test]
+fn shapes() {
+    snapshot("shapes", 1);
+    let o = run(&fixture("shapes"), &[]);
+    assert!(!stdout(&o).contains("good"));
+}
+
 /// Found by running the rules on thousands of public configurations
 #[test]
 fn public() {

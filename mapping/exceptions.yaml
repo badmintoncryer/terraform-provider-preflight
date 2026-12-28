@@ -13,7 +13,27 @@ off:
   pf-lambda-url-qualifier-permission-match: Fires when the function also has a permission without a qualifier, which is fine next to one for the alias. AWS does not reject it either
   pf-apigwv2-http-execution-logs: The provider does not send logging_level for an HTTP API
   pf-route53-record-name-outside-zone: The provider adds the name of the zone when a record name lacks it
+  pf-lambda-url-none-invoke-function-permission: The provider adds both permissions when the authorization type is NONE
+  pf-batch-ce-eks-min-vcpus: The provider sends 0 when min_vcpus is left out
+  pf-route53-hostedzone-nameservers-private: The provider also gives the name servers of a private zone
+  pf-asg-lifecyclehookspec-max-5: The provider adds the hooks one by one, after it creates the group
+  pf-asg-lifecyclehook-name-duplicate-rejected: Same as above, so the second hook replaces the first
+  pf-asg-lifecyclehook-rolearn-requires-target: Same as above, and it is not confirmed that PutLifecycleHook refuses it
+  pf-msk-tls-enabled-requires-ca-list: The provider sets Enabled itself, from whether certificate_authority_arns has anything in it
+  pf-codebuild-sourcecredential-one-per-server-type: The provider replaces the credential that is there
+  pf-route53profiles-profileresourceassociation-duplicate-resource: Comes from the resource handler of CloudFormation
+  pf-ec2-flow-log-transit-gateway-traffic-type: The provider leaves traffic_type out for a transit gateway
+  pf-lambda-layer-cross-account-needs-permission: Nearly always a public layer, such as Klayers or the AWS SDK for pandas, and a plan does not show who may use a layer
   pf-wafv2-logging-unique: The provider calls PutLoggingConfiguration, which replaces the configuration instead of failing
+  pf-dynamodb-global-table-attribute-definitions: The rule for AWS::DynamoDB::Table covers it, as the table is one resource in Terraform
+  pf-dynamodb-global-table-lsi-count: Same as above
+  pf-dynamodb-global-table-name-length: Same as above
+  pf-dynamodb-global-table-ondemand-settings-billing: Same as above
+  pf-dynamodb-global-table-read-settings-multi-account: The settings of a table are not settings of a replica in Terraform
+  pf-dynamodb-global-table-stream-required: DynamoDB turns the stream on when a replica is added to a table, which is how the provider makes one
+  pf-dynamodb-global-table-replica-sse-key-coverage: Comes from the resource handler of CloudFormation, and it is not confirmed that the API refuses it
+  pf-route53-recordsetgroup-max-1000-elements: The provider sends each record by itself
+  pf-route53-recordsetgroup-max-32000-chars: Same as above
   # Limits of CloudFormation or its resource handlers, not of the AWS API that the provider calls
   pf-ssm-parameter-enums: SecureString is only impossible in CloudFormation
   pf-events-rule-name-duplicate: The provider calls PutRule, which updates a rule of the same name instead of failing
@@ -29,4 +49,9 @@ off:
 
 # The round trip test cannot confirm these. tests/fixtures/reject and accept do, and they failed on AWS as well
 on:
+  pf-grafana-ws-organization-access-requires-ous: The template that is accepted has an empty list, which the provider does not send
+  pf-elasticbeanstalk-tmpl-source-required: The template that is accepted has PlatformArn, which the provider does not have
+  pf-lambda-alias-additional-version-distinct: The template has a reference as a key, and in a plan a key is always a value
+  pf-cognito-email-sourcearn-region: One of the templates that are accepted is for another Region
+  pf-iam-user-group-inline-policies-total-size: In Terraform each policy is a resource of its own, and the template has them inside the user
   pf-iam-inline-policy-size: There are two forms, inline_policy and aws_iam_role_policy, and a round trip turns them into one

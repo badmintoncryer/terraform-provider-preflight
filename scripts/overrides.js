@@ -10,16 +10,42 @@ const pair = (p) => {
     return { c: p.slice(0, i), t: p.slice(i + 4) };
   }
   const [tk, ck] = p.as ? p.as.split(' -> ') : [];
-  return { c: p.to, t: p.from, ...(ck && { ck, tk }), ...(p.map && { map: p.map }) };
+  return {
+    c: p.to,
+    t: p.from,
+    ...(ck && { ck, tk }),
+    ...(p.map && { map: p.map }),
+    ...(p.names && { names: p.names }),
+    ...(p.value !== undefined && { value: p.value }),
+    ...(p.not && { neg: true }),
+  };
 };
-const KEYS = ['resource', 'branches', 'attributes', 'merge', 'settings', 'code'];
+const KEYS = [
+  'resource',
+  'branches',
+  'attributes',
+  'merge',
+  'settings',
+  'code',
+  'keyed',
+  'when',
+  'beside',
+  'self',
+  'gather',
+  'drop',
+];
 
 module.exports = function () {
   const types = {};
   const attrs = {};
+  const groups = {};
   for (const [ct, o] of Object.entries(YAML.parse(fs.readFileSync(mapping('overrides.yaml'), 'utf8')))) {
     const bad = Object.keys(o).find((k) => !KEYS.includes(k));
     if (bad) throw new Error(`overrides.yaml: ${ct}: unknown key ${bad}`);
+    if (o.gather) {
+      groups[ct] = o.gather;
+      continue;
+    }
     if (o.resource !== undefined) types[ct] = o.resource;
     attrs[ct] = {
       ...(o.branches && { sub: o.branches.map(pair) }),
@@ -27,7 +53,12 @@ module.exports = function () {
       ...(o.merge && { children: o.merge.map(({ resource, ...c }) => ({ t: resource, ...c })) }),
       ...(o.settings && { kv: Object.entries(o.settings).map(([list, keys]) => ({ list, keys })) }),
       ...(o.code && { fn: o.code }),
+      ...(o.keyed && { keyed: o.keyed.map(pair) }),
+      ...(o.when && { when: o.when }),
+      ...(o.beside && { beside: o.beside }),
+      ...(o.self && { self: o.self }),
+      ...(o.drop && { drop: o.drop }),
     };
   }
-  return { types, attrs };
+  return { types, attrs, groups };
 };
