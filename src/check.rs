@@ -297,8 +297,8 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
     let tree = Tree::load(dir);
     let mut rep = pass(plan, dir, &tree, exclude, warn, Maybe::Written)?;
     // A value that came through a variable may be null, which means not written. Keep only findings that occur either way
+    let key = |f: &Finding| (f.rule.clone(), f.address.clone(), f.message.clone());
     if !rep.findings.is_empty() {
-        let key = |f: &Finding| (f.rule.clone(), f.address.clone(), f.message.clone());
         let other = pass(plan, dir, &tree, exclude, warn, Maybe::Absent)?;
         let both: BTreeMap<_, _> = other.findings.iter().map(|f| (key(f), f.error)).collect();
         rep.findings.retain_mut(|f| {
@@ -311,7 +311,32 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
             error.is_some()
         });
     }
+    // What AWS already has with the same problem, it took once. A change of something else, like a tag, does not bring it up again
+    if let Some(now) = as_it_is(plan, &rep.findings) {
+        let old = pass(&now, dir, &tree, exclude, warn, Maybe::Written)?;
+        let old: BTreeSet<_> = old.findings.iter().map(key).collect();
+        rep.findings.retain(|f| !old.contains(&key(f)));
+    }
     Ok(rep)
+}
+
+/// The plan with only the resources that stay, and with the values that they have now. None when no finding is about one
+fn as_it_is(plan: &Value, findings: &[Finding]) -> Option<Value> {
+    let stays = |r: &Value| {
+        let a = &r["change"]["actions"];
+        *a == json!(["no-op"]) || *a == json!(["update"])
+    };
+    let all = plan["resource_changes"].as_array()?;
+    all.iter()
+        .find(|r| stays(r) && findings.iter().any(|f| r["address"] == *f.address))?;
+    let mut now = plan.clone();
+    let list = now["resource_changes"].as_array_mut()?;
+    list.retain(stays);
+    for r in list {
+        r["change"]["after"] = r["change"]["before"].clone();
+        r["change"]["after_unknown"] = json!({});
+    }
+    Some(now)
 }
 
 fn pass(

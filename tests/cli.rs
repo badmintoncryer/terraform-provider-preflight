@@ -84,6 +84,11 @@ fn computed() {
 fn replace() {
     snapshot("replace", 1);
 }
+/// Changes to what exists: a problem that AWS already took is left alone, and one that the change brings is not
+#[test]
+fn existing() {
+    snapshot("existing", 1);
+}
 /// `# tfpf:ignore <rule id>` comments
 #[test]
 fn ignore() {
