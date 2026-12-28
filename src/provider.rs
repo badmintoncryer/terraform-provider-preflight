@@ -444,6 +444,8 @@ fn read(config: &Value) -> Vec<Diagnostic> {
     }
     let warn = config["enforce"] == json!(false);
     let run = || -> Result<Vec<Diagnostic>> {
+        // The plan takes seconds, so this is ready when it is done
+        let _ = std::thread::Builder::new().spawn(check::warm_up);
         let Some(plan) = plan_again()? else {
             return Ok(vec![]);
         };
