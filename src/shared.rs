@@ -3,7 +3,10 @@
 //! Terraform starts the AWS provider for every command and asks it for all of its schemas, which is most of what the check
 //! takes. The provider can also run by itself (-debug, made for its developers), and terraform then connects to it
 //! (TF_REATTACH_PROVIDERS). Whatever is not as expected here means that terraform starts its own, as it always did.
-use hcl_edit::{expr::Expression, structure::Body};
+use hcl_edit::{
+    expr::{Expression, ObjectKey},
+    structure::Body,
+};
 use serde_json::{Map, Value, json};
 use std::{
     io::{BufRead, BufReader},
@@ -86,11 +89,14 @@ fn data_dir() -> PathBuf {
 /// Whether the CLI configuration may name another build of a provider than the installed one
 fn overridden() -> bool {
     let home = std::env::var_os("HOME").map(PathBuf::from);
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let xdg = xdg.or_else(|| home.as_ref().map(|h| h.join(".config")));
     let usual = [".terraformrc", ".tofurc"].map(|f| home.as_ref().map(|h| h.join(f)));
     ["TF_CLI_CONFIG_FILE", "TERRAFORM_CONFIG"]
         .iter()
         .map(|k| std::env::var_os(k).map(PathBuf::from))
         .chain(usual)
+        .chain([xdg.map(|x| x.join("opentofu/tofurc"))])
         .flatten()
         .any(|f| std::fs::read_to_string(f).is_ok_and(|s| s.contains("dev_overrides")))
 }
@@ -124,7 +130,8 @@ fn installed(data: &Path) -> Option<(String, PathBuf)> {
 }
 
 /// Whether the configuration sets up the AWS provider at most once. One process can only have one setup: with a second one,
-/// for another region or account, the last would count for both. False when that cannot be told
+/// for another region or account, the last would count for both. False when that cannot be told. A module that has its own
+/// setup counts as a second one, since the module can be called twice and the root has a setup even when it writes none
 pub fn one_setup(root: &Path) -> bool {
     if std::env::var_os("TF_DATA_DIR").is_some() {
         return false;
@@ -138,13 +145,15 @@ pub fn one_setup(root: &Path) -> bool {
             let Some(d) = m["Dir"].as_str() else {
                 return false;
             };
+            // The root is in the list too
+            if m["Key"] == json!("") {
+                continue;
+            }
             dirs.push(root.join(d));
         }
     }
-    dirs.sort();
-    dirs.dedup();
     let mut n = 0;
-    for d in dirs {
+    for (i, d) in dirs.into_iter().enumerate() {
         let Ok(l) = std::fs::read_dir(&d) else {
             return false;
         };
@@ -163,8 +172,8 @@ pub fn one_setup(root: &Path) -> bool {
                 .ok()
                 .and_then(|s| s.parse::<Body>().ok());
             match body.as_ref().and_then(setups) {
-                Some(k) => n += k,
-                None => return false,
+                Some(k) if i == 0 || k == 0 => n += k,
+                _ => return false,
             }
         }
     }
@@ -187,12 +196,15 @@ fn setups(body: &Body) -> Option<usize> {
                     let source = match &a.value {
                         Expression::Object(o) => o
                             .iter()
-                            .find(|(k, _)| k.as_ident().is_some_and(|k| k.as_str() == "source"))
+                            .find(|(k, _)| match k {
+                                ObjectKey::Ident(k) => k.as_str() == "source",
+                                ObjectKey::Expression(k) => k.as_str() == Some("source"),
+                            })
                             .and_then(|(_, v)| v.expr().as_str()),
                         _ => None,
                     };
                     if a.key.as_str() != "aws"
-                        && source.is_some_and(|s| s.ends_with("hashicorp/aws"))
+                        && source.is_some_and(|s| s.to_lowercase().ends_with("hashicorp/aws"))
                     {
                         return None;
                     }
@@ -230,6 +242,27 @@ mod tests {
         assert_eq!(of("provider \"aws\" {\n  alias = \"b\"\n}\n"), None);
         let other = "terraform {\n  required_providers {\n    amazon = { source = \"hashicorp/aws\" }\n  }\n}\n";
         assert_eq!(of(other), None);
+        assert_eq!(of(&other.replace("source", "\"source\"")), None);
         assert_eq!(of(&other.replace("amazon", "aws")), Some(0));
+    }
+    #[test]
+    fn setup_in_a_module() {
+        let dir = std::env::temp_dir().join(format!("tfpf-one-setup-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".terraform/modules")).unwrap();
+        std::fs::create_dir_all(dir.join("m")).unwrap();
+        let write = |f: &str, s: &str| std::fs::write(dir.join(f), s).unwrap();
+        write(
+            ".terraform/modules/modules.json",
+            r#"{"Modules":[{"Key":"","Dir":"."},{"Key":"a","Dir":"m"},{"Key":"b","Dir":"m"}]}"#,
+        );
+        let setup = "provider \"aws\" {\n  region = var.region\n}\n";
+        write("main.tf", setup);
+        write("m/main.tf", "resource \"aws_vpc\" \"v\" {}\n");
+        assert!(one_setup(&dir));
+        // Called twice, so there are two of it
+        write("main.tf", "");
+        write("m/main.tf", setup);
+        assert!(!one_setup(&dir));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
