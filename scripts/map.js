@@ -9,7 +9,11 @@ const nd = servicePrefixes();
 const ov = require('./overrides.js')();
 const want = [
   ...new Set([...rules().rules.flatMap((r) => r.resourceTypes), ...Object.keys(ov.types).filter((t) => ov.types[t])]),
+<<<<<<< HEAD
 ].filter((t) => t.startsWith('AWS::'));
+=======
+].filter((t) => t.startsWith('AWS::') && !t.includes('@'));
+>>>>>>> origin/names
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const camel = (s) =>
   s
@@ -146,7 +150,9 @@ const key = (a) => [...new Set(a)].sort().join(' ');
 const lv = (p) => p.filter((s) => s.l && !s.one).length;
 const pstr = (p) => p.map((s) => s.n + (s.l ? (s.one ? '[0]' : '[]') : '')).join('.');
 function childLeaves(o) {
-  return ((o && o.children) || []).flatMap((c) => tleaves(tf[c.t].block, [{ n: '+' + c.as, l: !c.one }]));
+  return ((o && o.children) || [])
+    .filter((c) => c.as)
+    .flatMap((c) => tleaves(tf[c.t].block, [{ n: '+' + c.as, l: !c.one }]));
 }
 function matchAttrs(ct, tt, o = {}) {
   let cl = cleaves(cfn[ct].props),
@@ -319,10 +325,30 @@ for (const ct of want) {
       alt: best.slice(1, 3).map((x) => x.t),
     };
 }
+// Other resources that make the same thing as the first one, such as aws_rds_cluster_instance beside aws_db_instance.
+// They take over what is written by hand for the first one, as far as they have the attributes
+for (const key of Object.keys(ov.attrs).filter((k) => k.includes('@'))) {
+  const [ct, t] = key.split('@');
+  if (!cfn[ct] || !tf[t]) throw new Error(`overrides.yaml: ${key}: no such type`);
+  const own = ov.attrs[key];
+  const first = ov.attrs[ct] || {};
+  const plain = (l) => l.p.map((s) => s.n).join('.');
+  const there = new Set(tleaves(tf[t].block).flatMap((l) => l.p.map((_, i) => plain({ p: l.p.slice(0, i + 1) }))));
+  const has = (p) => p.t === '' || there.has(p.t.replace(/\[\d*\]/g, ''));
+  const mine = new Set((own.pairs || []).map((p) => p.c));
+  ov.attrs[key] = {
+    when: first.when,
+    ...own,
+    sub: [...(own.sub || []), ...(first.sub || []).filter(has)],
+    pairs: [...(first.pairs || []).filter((p) => has(p) && !mine.has(p.c)), ...(own.pairs || [])],
+    drop: [...(first.drop || []), ...(own.drop || [])],
+  };
+  types[key] = { t, how: 'manual' };
+}
 const map = {};
-for (const ct in types) {
+for (const ct of Object.keys(types).sort((a, b) => a.includes('@') - b.includes('@'))) {
   const o = ov.attrs[ct] || {};
-  const m = matchAttrs(ct, types[ct].t, o);
+  const m = matchAttrs(ct.split('@')[0], types[ct].t, o);
   const drop = new Set([...(o.drop || []), ...(o.pairs || []).map((p) => p.c)]);
   const dt = new Set((o.pairs || []).map((p) => p.t));
   map[ct] = {
@@ -339,6 +365,12 @@ for (const ct in types) {
     when: o.when,
     beside: o.beside,
     self: o.self,
+<<<<<<< HEAD
+=======
+    only: o.only,
+    spread: o.spread,
+    skip: o.skip,
+>>>>>>> origin/names
   };
 }
 // One mapping per line, to keep diffs readable
@@ -348,7 +380,9 @@ const lines = Object.entries(map).map(([ct, { pairs, ...m }]) => {
 });
 fs.writeFileSync(mapping('auto.json'), `{\n${lines.join(',\n')}\n}\n`);
 const miss = want.filter((t) => !types[t]);
-console.log(`${want.length} CloudFormation types: ${lines.length} mapped, ${miss.length} without a Terraform resource`);
+console.log(
+  `${want.length} CloudFormation types: ${want.length - miss.length} mapped, ${miss.length} without a Terraform resource`,
+);
 if (process.argv[2] === '--types') {
   for (const [ct, t] of Object.entries(types)) {
     console.log(ct.padEnd(53), t.t.padEnd(46), t.how, t.cov ?? '', (t.alt || []).join(' '));

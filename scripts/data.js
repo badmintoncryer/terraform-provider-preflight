@@ -5,7 +5,11 @@ const zlib = require('zlib');
 const YAML = require('yaml');
 const { ROOT, rules, mapping, json, terraform } = require('./inputs.js');
 const { typeAt } = require('./convert.js');
+<<<<<<< HEAD
 const { groups } = require('./overrides.js')();
+=======
+const { groups, same } = require('./overrides.js')();
+>>>>>>> origin/names
 
 const bundle = rules();
 const { off, on } = YAML.parse(fs.readFileSync(mapping('exceptions.yaml'), 'utf8'));
@@ -27,6 +31,8 @@ const names = (t, depth = 0) => {
   if (t.k !== 'obj') return null;
   return { o: Object.fromEntries(Object.entries(t.props || {}).map(([k, v]) => [k, names(v, depth + 1)])) };
 };
+// Rules that fire on a good example of a resource that only makes the same thing as another
+const others = json(mapping('others.json'));
 const map = {};
 for (const [ct, m] of Object.entries(json(mapping('auto.json')))) {
   map[ct] = {
@@ -39,9 +45,18 @@ for (const [ct, m] of Object.entries(json(mapping('auto.json')))) {
     when: m.when,
     beside: m.beside,
     self: m.self,
+<<<<<<< HEAD
+=======
+    only: m.only,
+    spread: m.spread,
+    skip: [...new Set([...(m.skip ?? []), ...(others[ct] ?? [])])],
+>>>>>>> origin/names
     pairs: m.pairs.map(({ how, ...p }) => ({
       ...p,
-      ty: /^whole:(obj|list|map)$/.test(p.ck || '') && p.tk === 'string' ? names(typeAt(ct, p.c)) : undefined,
+      ty:
+        /^whole:(obj|list|map)$/.test(p.ck || '') && p.tk === 'string'
+          ? names(typeAt(ct.split('@')[0], p.c))
+          : undefined,
     })),
   };
 }
@@ -122,6 +137,10 @@ const data = {
       .filter(([, l]) => l.length),
   ),
   map,
+<<<<<<< HEAD
+=======
+  same,
+>>>>>>> origin/names
   groups,
 };
 const out = path.join(ROOT, 'data', 'data.json.gz');

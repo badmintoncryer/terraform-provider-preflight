@@ -2245,6 +2245,7 @@ pf-grafana-ws-description-charset
 pf-grafana-ws-enum-values
 pf-grafana-ws-nac-id-prefix
 pf-grafana-ws-notification-destinations-enum
+pf-grafana-ws-saml-idp-metadata-source
 pf-iam-identity-policy-no-principal
 pf-iam-inline-policy-size
 pf-iam-managed-policy-count

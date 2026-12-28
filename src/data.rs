@@ -11,12 +11,27 @@ pub struct Data {
     pub libs: Vec<(String, String)>,
     /// Rule -> the CloudFormation types and the property names that it or its helpers look at
     pub reads: BTreeMap<String, BTreeSet<String>>,
+    /// CloudFormation type, or AWS::X@aws_y for another resource that makes the same thing
     pub map: BTreeMap<String, Value>,
+<<<<<<< HEAD
+=======
+    /// Another name of a resource type, such as aws_alb, and the usual one
+    pub same: BTreeMap<String, String>,
+>>>>>>> origin/names
     /// CloudFormation types that stand for several resources of Terraform
     pub groups: BTreeMap<String, Value>,
     pub provider: Value,
     /// Resource type -> attributes whose value the provider or AWS may decide
     pub computed: BTreeMap<String, BTreeSet<String>>,
+}
+impl Data {
+    pub fn usual<'a>(&'a self, ty: &'a str) -> &'a str {
+        self.same.get(ty).map_or(ty, String::as_str)
+    }
+}
+/// The CloudFormation type of an entry in the mapping
+pub fn cfn(key: &str) -> &str {
+    key.split('@').next().unwrap()
 }
 pub fn data() -> &'static Data {
     static D: OnceLock<Data> = OnceLock::new();
@@ -49,6 +64,10 @@ pub fn data() -> &'static Data {
                 .iter()
                 .map(|(k, x)| (k.clone(), x.clone()))
                 .collect(),
+<<<<<<< HEAD
+=======
+            same: serde_json::from_value(v["same"].take()).expect("embedded data"),
+>>>>>>> origin/names
             groups: serde_json::from_value(v["groups"].take()).expect("embedded data"),
             provider: v["provider"].take(),
             computed: serde_json::from_value(v["computed"].take()).expect("embedded data"),

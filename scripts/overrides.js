@@ -33,13 +33,28 @@ const KEYS = [
   'self',
   'gather',
   'drop',
+<<<<<<< HEAD
+=======
+  'only',
+  'spread',
+  'skip',
+>>>>>>> origin/names
 ];
 
 module.exports = function () {
   const types = {};
   const attrs = {};
   const groups = {};
+<<<<<<< HEAD
+=======
+  const same = {};
+>>>>>>> origin/names
   for (const [ct, o] of Object.entries(YAML.parse(fs.readFileSync(mapping('overrides.yaml'), 'utf8')))) {
+    // Another name of the same resource, such as aws_alb
+    if (ct.startsWith('aws_')) {
+      same[ct] = o.same;
+      continue;
+    }
     const bad = Object.keys(o).find((k) => !KEYS.includes(k));
     if (bad) throw new Error(`overrides.yaml: ${ct}: unknown key ${bad}`);
     if (o.gather) {
@@ -58,7 +73,16 @@ module.exports = function () {
       ...(o.beside && { beside: o.beside }),
       ...(o.self && { self: o.self }),
       ...(o.drop && { drop: o.drop }),
+<<<<<<< HEAD
     };
   }
   return { types, attrs, groups };
+=======
+      ...(o.only && { only: o.only }),
+      ...(o.spread && { spread: o.spread }),
+      ...(o.skip && { skip: Object.keys(o.skip) }),
+    };
+  }
+  return { types, attrs, groups, same };
+>>>>>>> origin/names
 };

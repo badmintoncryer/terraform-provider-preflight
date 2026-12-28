@@ -1,6 +1,10 @@
 //! Extracts from the plan JSON only the values that the user wrote
 use crate::{
+<<<<<<< HEAD
     convert::{empty, is_fn, unknown},
+=======
+    convert::{empty, is_fn, segs, unknown, walk},
+>>>>>>> origin/names
     data::Data,
     hcl::{self, Index, Tree},
 };
@@ -19,7 +23,10 @@ const KEEP: [&str; 1] = ["return_data"];
 pub struct Res<'a> {
     pub rc: &'a Value,
     pub addr: &'a str,
+    /// The type. Another name of the same type is replaced by the usual one
     pub ty: &'a str,
+    /// The type as it is written
+    pub raw: &'a str,
     pub name: &'a str,
     pub module: String,
     pub mkey: String,
@@ -34,10 +41,28 @@ pub struct Res<'a> {
     /// Where it goes: the provider block, when the region is not known
     pub place: String,
     pub kids: Vec<(String, usize)>,
+<<<<<<< HEAD
+=======
+    /// Items of its lists that came from separate resources
+    pub grown: Vec<Grown>,
+    /// It went into another resource
+    pub merged: bool,
+>>>>>>> origin/names
     /// The resources that this one refers to or depends on, so that they exist before it
     pub after: BTreeSet<usize>,
     /// Which AWS account it goes to, when the plan tells
     pub account: Option<String>,
+<<<<<<< HEAD
+=======
+}
+/// Item at of the attribute list came from the resource kid
+pub struct Grown {
+    pub list: String,
+    pub at: usize,
+    pub kid: usize,
+    /// Which attribute of the resource it was, for a list of plain values
+    pub from: Option<String>,
+>>>>>>> origin/names
 }
 fn bare(a: &str) -> String {
     static R: OnceLock<Regex> = OnceLock::new();
@@ -189,7 +214,21 @@ impl Resolver<'_> {
                 if l.iter().any(Value::is_object)
                     || ul.is_some_and(|u| u.iter().any(Value::is_object))
                 {
-                    let bs = body.map(|b| hcl::nested(b, k)).unwrap_or_default();
+                    let mut bs = body.map(|b| hcl::nested(b, k)).unwrap_or_default();
+                    // Some blocks are one attribute to the provider, so the plan does not tell what is written in each. As in a
+                    // dynamic block, only false, 0 and an empty text may be what was left out
+                    let e = e.filter(|e| {
+                        e.get("constant_value").is_none() && e.get("references").is_none()
+                    });
+                    if e.is_none() && bs.len() == l.len() {
+                        // They are a set, which is not in the order of the source
+                        let mut left = bs.clone();
+                        bs.clear();
+                        for x in l {
+                            let n = left.iter().position(|b| hcl::alike(&b.body, x));
+                            bs.push(left.remove(n.unwrap_or(0)));
+                        }
+                    }
                     let content = body.and_then(|b| hcl::content(b, k));
                     let r = l
                         .iter()
@@ -288,6 +327,41 @@ impl Resolver<'_> {
         Value::Object(o)
     }
 }
+/// Puts what the resource i says into a list of the resource p
+fn grow(rs: &mut [Res], p: usize, i: usize, list: &str, take: &Value) {
+    let at = |path: &Value| {
+        let mut hits = vec![];
+        let path = segs(path.as_str().unwrap());
+        walk(&rs[i].vals, &path, &mut vec![], false, &mut hits);
+        hits.first().map(|(_, v)| (*v).clone())
+    };
+    let v = match take {
+        Value::Object(o) => {
+            let l = o.iter().filter_map(|(k, t)| Some((k.clone(), at(t)?)));
+            Some(Value::Object(l.collect()))
+        }
+        t => at(t),
+    };
+    let to = rs[p].vals.as_object_mut().unwrap();
+    let to = to.entry(list).or_insert(Value::Null);
+    if to.is_null() {
+        *to = json!([])
+    }
+    let (Some(v), Some(to)) = (v, to.as_array_mut()) else {
+        // It is not known what else is in the list
+        rs[p].vague.push(list.into());
+        return;
+    };
+    let from = take.as_str().filter(|_| !v.is_object()).map(String::from);
+    to.push(v);
+    let (list, at) = (list.to_string(), to.len() - 1);
+    rs[p].grown.push(Grown {
+        list,
+        at,
+        kid: i,
+        from,
+    });
+}
 /// What the provider sends for some values is not what is written
 fn sent(ty: &str, vals: &mut Value) {
     match ty {
@@ -307,9 +381,13 @@ fn sent(ty: &str, vals: &mut Value) {
             v.remove("read_capacity");
             v.remove("write_capacity");
         }
+<<<<<<< HEAD
         "aws_lb_target_group" | "aws_alb_target_group"
             if !matches!(vals["protocol"].as_str(), Some("TCP" | "TLS")) =>
         {
+=======
+        "aws_lb_target_group" if !matches!(vals["protocol"].as_str(), Some("TCP" | "TLS")) => {
+>>>>>>> origin/names
             vals.as_object_mut().unwrap().remove("target_health_state");
         }
         // -1 stands for no limit, and is not sent
@@ -328,22 +406,38 @@ fn sent(ty: &str, vals: &mut Value) {
         _ => {}
     }
 }
+<<<<<<< HEAD
 /// A plan does not show what is written to x_wo. It takes the place of x
 fn write_only(vals: &mut Value, written: &Value) {
+=======
+/// A plan does not show what is written to x_wo. It takes the place of x, unless it came from elsewhere and may be null
+fn write_only(vals: &mut Value, written: &Value, maybe: Maybe) {
+>>>>>>> origin/names
     let Some(vals) = vals.as_object_mut() else {
         return;
     };
     for (k, e) in written.as_object().into_iter().flatten() {
         if let Some(x) = k.strip_suffix("_wo") {
             let v = vals.entry(x).or_insert(Value::Null);
+<<<<<<< HEAD
             if empty(v) {
+=======
+            let there = maybe == Maybe::Written || e.get("constant_value").is_some();
+            if empty(v) && there {
+>>>>>>> origin/names
                 *v = unknown();
             }
         } else if let (Some(l), Some(e)) = (vals.get_mut(k), e.as_array())
             && let Some(l) = l.as_array_mut()
             && l.len() == e.len()
         {
+<<<<<<< HEAD
             l.iter_mut().zip(e).for_each(|(v, e)| write_only(v, e));
+=======
+            l.iter_mut()
+                .zip(e)
+                .for_each(|(v, e)| write_only(v, e, maybe));
+>>>>>>> origin/names
         }
     }
 }
@@ -452,7 +546,11 @@ fn mentions<'a>(v: &'a Value, out: &mut BTreeSet<&'a str>) {
     }
 }
 
+<<<<<<< HEAD
 pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Vec<Res<'a>> {
+=======
+pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &'a Data, maybe: Maybe) -> Vec<Res<'a>> {
+>>>>>>> origin/names
     let mut cfg = HashMap::new();
     configs(&plan["configuration"]["root_module"], "", &mut cfg);
     // Before version 6 of the provider, the region is only in the provider block
@@ -482,7 +580,8 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
         rs.push(Res {
             rc,
             addr,
-            ty: rc["type"].as_str().unwrap(),
+            ty: d.usual(rc["type"].as_str().unwrap()),
+            raw: rc["type"].as_str().unwrap(),
             name: rc["name"].as_str().unwrap(),
             cfg: cfg.get(&bare(addr)).copied(),
             module,
@@ -501,6 +600,11 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
                 .map(String::from)
                 .or_else(|| region(cfg.get(&bare(addr)))),
             kids: vec![],
+<<<<<<< HEAD
+=======
+            grown: vec![],
+            merged: false,
+>>>>>>> origin/names
             after: BTreeSet::new(),
             account: accounts
                 .get(provider_key(cfg.get(&bare(addr)).copied()))
@@ -514,7 +618,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
     };
     let mut by: HashMap<String, Vec<(usize, Option<String>)>> = HashMap::new();
     for (i, r) in rs.iter().enumerate() {
-        by.entry(format!("{}|{}.{}", r.module, r.ty, r.name))
+        by.entry(format!("{}|{}.{}", r.module, r.raw, r.name))
             .or_default()
             .push((i, ix(r.rc)));
     }
@@ -527,7 +631,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
         tree,
     };
     for r in &mut rs {
-        let b = cx.tree.resource(&r.mkey, r.ty, r.name).map(|x| &x.1.body);
+        let b = cx.tree.resource(&r.mkey, r.raw, r.name).map(|x| &x.1.body);
         r.vals = cx.build(
             &r.rc["change"]["after"],
             &r.rc["change"]["after_unknown"],
@@ -538,7 +642,11 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
         );
         sent(r.ty, &mut r.vals);
         if let Some(c) = r.cfg {
+<<<<<<< HEAD
             write_only(&mut r.vals, &c["expressions"]);
+=======
+            write_only(&mut r.vals, &c["expressions"], maybe);
+>>>>>>> origin/names
         }
         r.vague = cx.vague.take();
         r.defaults = cx.defaults.take();
@@ -565,6 +673,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
                 d.map[*ct]["tf"].as_str().unwrap(),
             );
             let body = tree
+<<<<<<< HEAD
                 .resource(&rs[i].mkey, rs[i].ty, rs[i].name)
                 .map(|x| &x.1.body);
             // Any of these attributes may name the parent
@@ -583,23 +692,59 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
                     all.for_each(|r| r.loose.push(what.clone()));
                 }
                 continue;
+=======
+                .resource(&rs[i].mkey, rs[i].raw, rs[i].name)
+                .map(|x| &x.1.body);
+            // Any of these attributes may name the parent, and one that is a list may name several
+            let here = |e: &Expression| {
+                let l = match e {
+                    Expression::Array(a) => a.iter().collect(),
+                    e => vec![e],
+                };
+                l.into_iter()
+                    .filter_map(hcl::reference)
+                    .filter(|r| d.usual(&r.ty) == ptype)
+                    .collect::<Vec<_>>()
+>>>>>>> origin/names
             };
-            let (key, v) = (
-                format!("+{}", c["as"].as_str().unwrap()),
-                rs[i].vals.clone(),
-            );
-            rs[p]
-                .vals
-                .as_object_mut()
-                .unwrap()
-                .entry(key.clone())
-                .or_insert_with(|| json!([]))
-                .as_array_mut()
-                .unwrap()
-                .push(v);
-            rs[p].kids.push((key, i));
+            let e = link.split('|').find_map(|l| {
+                let l = here(&body?.get_attribute(l)?.value);
+                (!l.is_empty()).then_some(l)
+            });
+            let me = ix(rs[i].rc);
+            let to: Vec<usize> = e
+                .into_iter()
+                .flatten()
+                .filter_map(|r| cx.target(&r, &rs[i].module, &me))
+                .collect();
+            let name = c["into"]
+                .as_str()
+                .map_or_else(|| format!("+{}", c["as"].as_str().unwrap()), String::from);
+            if to.is_empty() {
+                // It may belong to any resource that has no name yet
+                if link.split('|').all(|l| rs[i].vals[l] == unknown()) {
+                    let module = rs[i].module.clone();
+                    let all = rs
+                        .iter_mut()
+                        .filter(|r| r.ty == ptype && r.module == module);
+                    all.for_each(|r| r.loose.push(name.clone()));
+                }
+                continue;
+            }
+            rs[i].merged = true;
             let vague = rs[i].vague.clone();
-            rs[p].vague.extend(vague);
+            for p in to {
+                if c["into"].is_string() {
+                    grow(&mut rs, p, i, &name, &c["take"])
+                } else {
+                    let v = rs[i].vals.clone();
+                    let l = rs[p].vals.as_object_mut().unwrap();
+                    let l = l.entry(name.clone()).or_insert_with(|| json!([]));
+                    l.as_array_mut().unwrap().push(v);
+                    rs[p].kids.push((name.clone(), i));
+                }
+                rs[p].vague.extend(vague.clone());
+            }
         }
     }
     rs

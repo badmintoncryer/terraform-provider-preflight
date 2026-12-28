@@ -235,6 +235,24 @@ resource "aws_bedrockagentcore_oauth2_credential_provider" "good" {
   }
 }
 
+<<<<<<< HEAD
+=======
+# Neither does it show that one is null
+variable "password" {
+  type    = string
+  default = null
+}
+resource "aws_redshift_cluster" "good" {
+  cluster_identifier         = "good"
+  node_type                  = "ra3.large"
+  master_username            = "admin"
+  manage_master_password     = true
+  master_password_wo         = var.password
+  master_password_wo_version = var.password == null ? null : 1
+  skip_final_snapshot        = true
+}
+
+>>>>>>> origin/names
 # The account of the deployment is the one that the provider allows
 resource "aws_cloudwatch_metric_stream" "bad" {
   name          = "bad"

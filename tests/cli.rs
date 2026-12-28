@@ -77,6 +77,17 @@ fn shapes() {
     assert!(!stdout(&o).contains("good"));
 }
 
+<<<<<<< HEAD
+=======
+/// Other names of a resource, other resources that make the same thing, and resources that add to another. No good may be in the findings
+#[test]
+fn names() {
+    snapshot("names", 1);
+    let o = run(&fixture("names"), &[]);
+    assert!(!stdout(&o).contains("good"));
+}
+
+>>>>>>> origin/names
 /// Found by running the rules on thousands of public configurations
 #[test]
 fn public() {

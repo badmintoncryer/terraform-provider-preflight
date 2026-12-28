@@ -19,20 +19,37 @@ ERROR tests/fixtures/shapes/main.tf:140  aws_wafv2_web_acl.bad
   fix: Use an existing AWS managed rule group name, give AWSManagedRulesATPRuleSet / ACFPRuleSet their own config object (and no config meant for another group), do not list a rule in both ExcludedRules and RuleActionOverrides, give Anti-DDoS 1-5 exempt regexes when the challenge is enabled, and inspect exactly one response component with disjoint success / failure codes
   rule: pf-wafv2-managed-rule-group
 
+<<<<<<< HEAD
 ERROR tests/fixtures/shapes/main.tf:241  aws_cloudwatch_metric_stream.bad
+=======
+ERROR tests/fixtures/shapes/main.tf:256  aws_cloudwatch_metric_stream.bad
+>>>>>>> origin/names
   role_arn names account 210987654321 but the configuration deploys to 123456789012; PutMetricStream fails with "Cross-account pass role is not allowed."
   fix: Pass a role from this account (build the ARN with ${AWS::AccountId})
   rule: pf-cloudwatch-metric-stream-role-account
 
+<<<<<<< HEAD
 ERROR tests/fixtures/shapes/main.tf:259  aws_iam_role.r["bad"]
+=======
+ERROR tests/fixtures/shapes/main.tf:274  aws_iam_role.r["bad"]
+>>>>>>> origin/names
   the inline policies on this role add up to at least 11328 characters (aws_iam_role_policy.p["bad_a"] 5664, aws_iam_role_policy.p["bad_b"] 5664); IAM allows 10240 in total for a role
   fix: Collapse similar ARNs with a wildcard, or move statements into customer managed policies (AWS::IAM::ManagedPolicy; iam.ManagedPolicy in CDK, where iam.Policy and addToPolicy both write inline policies): each holds 6,144 characters, and a role takes 20 by default (25 max), a user 10 (20 max), a group 10. The inline limit cannot be raised, and minifying does not help because IAM does not count whitespace
   rule: pf-iam-role-inline-policies-total-size
 
+<<<<<<< HEAD
 ERROR tests/fixtures/shapes/main.tf:275  aws_iam_user.u
+=======
+ERROR tests/fixtures/shapes/main.tf:290  aws_iam_user.u
+>>>>>>> origin/names
   the inline policies on this user add up to at least 3016 characters (aws_iam_user_policy.bad[0] 1508, aws_iam_user_policy.bad[1] 1508); IAM allows 2048 in total for a user
   fix: Collapse similar ARNs with a wildcard, or move statements into customer managed policies (AWS::IAM::ManagedPolicy; iam.ManagedPolicy in CDK, where iam.Policy and addToPolicy both write inline policies): each holds 6,144 characters, and a user takes 10 by default (20 max), a group 10. The inline totals (user 2,048, group 5,120) cannot be raised, and minifying does not help because IAM does not count whitespace
   rule: pf-iam-user-group-inline-policies-total-size
 
+<<<<<<< HEAD
 35 resources, 284 rules checked: 7 errors, 0 warnings
 21 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+=======
+36 resources, 305 rules checked: 7 errors, 0 warnings
+24 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+>>>>>>> origin/names

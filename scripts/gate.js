@@ -1,6 +1,8 @@
 // Decides which rules also work on Terraform, and writes them to mapping/usable.txt.
 // Turns the fail / pass templates into Terraform and back (a round trip through the mapping), then runs the original rule.
 // Only rules that fire on fail and stay silent on pass are used.
+// The same with each resource that only makes the same thing as another (AWS::X@aws_y in the mapping). The rules that fire
+// on pass there do not fit it, and are written to mapping/others.json.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -10,13 +12,24 @@ const { rules, ruleDir, mapping, json } = require('./inputs.js');
 const { toCfn, toTf } = require('./convert.js');
 const { split, gather } = require('./shape.js');
 const { groups } = require('./overrides.js')();
+<<<<<<< HEAD
+
+// What the engine puts in the place of AWS::AccountId
+const ACCOUNT = '123456789012';
+=======
+>>>>>>> origin/names
 
 // What the engine puts in the place of AWS::AccountId
 const ACCOUNT = '123456789012';
 
-/** Every rule of one service, and what its templates lose on the way */
-function check(all, service) {
-  const map = json(mapping('auto.json'));
+/** The CloudFormation types that a rule names */
+const reads = (r) => new Set([...r.resourceTypes, ...(r.rego.match(/AWS::\w+::\w+/g) ?? [])]);
+
+/** Every rule of one service, and what its templates lose on the way. With other, that resource takes the place of the usual one */
+function check(all, service, other) {
+  const every = json(mapping('auto.json'));
+  const map = other ? { ...every, [other.split('@')[0]]: every[other] } : every;
+  if (other) all = all.filter((r) => reads(r).has(other.split('@')[0]));
   const { libs } = rules();
   // Terraform gives the Region as text, and the engine only knows its own
   const at = (region, file) =>
@@ -62,7 +75,12 @@ function check(all, service) {
       });
     const e = load(rs);
     const fires = (r, file) => {
+<<<<<<< HEAD
       const t = new engine.TemplateContent(JSON.stringify(roundTrip(at(region, file))), 't.json');
+=======
+      const made = roundTrip(at(region, file));
+      const t = new engine.TemplateContent(JSON.stringify(made), 't.json');
+>>>>>>> origin/names
       let report;
       try {
         report = e.validateTemplate(t);
@@ -77,7 +95,13 @@ function check(all, service) {
           alone.free();
         }
       }
+<<<<<<< HEAD
       return report.diagnostics.some((d) => d.ruleId === r.id);
+=======
+      // What it says about the resources around the other one is not about that one
+      const about = (d) => !other || made.Resources[d.entity?.logicalId]?.Type === other.split('@')[0];
+      return report.diagnostics.some((d) => d.ruleId === r.id && about(d));
+>>>>>>> origin/names
     };
     for (const r of rs) {
       const dir = path.join(ruleDir(r), 'templates');
@@ -100,27 +124,36 @@ function check(all, service) {
 
 function worker() {
   const all = rules().rules;
-  process.on('message', (service) => {
-    process.send(
-      check(all, service)
-        .filter((r) => r.usable)
-        .map((r) => r.id),
-    );
+  process.on('message', ([service, other]) => {
+    const l = check(all, service, other);
+    const ids = (f) => l.filter(f).map((r) => r.id);
+    process.send({ other, usable: ids((r) => r.usable), wrong: ids((r) => r.onPass) });
   });
-  process.send([]);
+  process.send({});
 }
 
 async function main() {
   const cfn = rules().rules.filter((r) => r.service !== 'terraform');
-  const services = [...Map.groupBy(cfn, (r) => r.service)].sort((a, b) => b[1].length - a[1].length).map(([s]) => s);
+  const by = [...Map.groupBy(cfn, (r) => r.service)].sort((a, b) => b[1].length - a[1].length);
+  const others = Object.keys(json(mapping('auto.json'))).filter((t) => t.includes('@'));
+  const part = process.argv[2] === 'others'; // without the round trip of the usual resources
+  const jobs = [
+    ...(part ? [] : by.map(([s]) => [s])),
+    ...others.flatMap((o) => by.filter(([, l]) => l.some((r) => reads(r).has(o.split('@')[0]))).map(([s]) => [s, o])),
+  ];
   const usable = [];
+  const wrong = Object.fromEntries(others.map((o) => [o, []]));
+  const reach = Object.fromEntries(others.map((o) => [o, []]));
   await Promise.all(
     Array.from({ length: os.availableParallelism() }, () => {
       const c = fork(__filename, ['worker']);
-      c.on('message', (ids) => {
-        usable.push(...ids);
-        const s = services.shift();
-        if (s) c.send(s);
+      c.on('message', ({ other, ...l }) => {
+        if (other) {
+          wrong[other].push(...l.wrong);
+          reach[other].push(...l.usable);
+        } else usable.push(...(l.usable ?? []));
+        const job = jobs.shift();
+        if (job) c.send(job);
         else c.disconnect();
       });
       return new Promise((ok, ng) =>
@@ -128,7 +161,13 @@ async function main() {
       );
     }),
   );
-  fs.writeFileSync(mapping('usable.txt'), usable.sort().join('\n') + '\n');
+  if (part) usable.push(...fs.readFileSync(mapping('usable.txt'), 'utf8').split('\n').filter(Boolean));
+  else fs.writeFileSync(mapping('usable.txt'), usable.sort().join('\n') + '\n');
+  for (const o of others) wrong[o].sort();
+  fs.writeFileSync(mapping('others.json'), JSON.stringify(wrong, null, 1) + '\n');
+  for (const o of others) console.log(`${o}: ${reach[o].length} rules reach it, ${wrong[o].length} do not fit`);
+  const only = [...new Set(others.flatMap((o) => reach[o]))].filter((id) => !usable.includes(id));
+  if (only.length) console.log(`only for these: ${only.join(' ')}`);
   console.log(
     `${usable.length} of ${cfn.length} rules work on Terraform (${Math.round((usable.length / cfn.length) * 100)}%)`,
   );

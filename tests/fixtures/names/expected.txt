@@ -1,0 +1,83 @@
+
+ERROR tests/fixtures/names/main.tf:30  aws_alb_target_group_attachment.bad[0]
+  2 targets are registered on a lambda target group; RegisterTargets answers "Up to '1' Lambda function target(s) can be registered, but '2' were specified"
+  fix: Register one function per target group (this quota cannot be raised)
+  rule: pf-elbv2-tg-lambda-single-target
+
+ERROR tests/fixtures/names/main.tf:54  aws_alb_listener.bad
+  The certificate is in us-west-2 but the load balancer is deployed to us-east-1; a listener certificate must be in the same region
+  fix: Import or request the certificate in the region the load balancer is deployed to
+  rule: pf-elbv2-listener-cert-region
+
+ERROR tests/fixtures/names/main.tf:70  aws_security_group_rule.bad_ports
+  from_port (443) must be less than or equal to to_port (80)
+  fix: Use a port between 0 and 65535 with from_port <= to_port
+  rule: pf-ec2-sg-port-range
+
+ERROR tests/fixtures/names/main.tf:78  aws_security_group_rule.bad_icmp
+  For ICMP, from_port carries the type and must be -1..255; 300 is out of range ("ICMP type (300) out of range")
+  fix: Use an ICMP type/code in -1..255, or -1 for all
+  rule: pf-ec2-sg-icmp-type-code
+
+ERROR tests/fixtures/names/main.tf:102  aws_default_security_group.bad
+  For ICMP, from_port carries the type and must be -1..255; 300 is out of range ("ICMP type (300) out of range")
+  fix: Use an ICMP type/code in -1..255, or -1 for all
+  rule: pf-ec2-sg-icmp-type-code
+
+ERROR tests/fixtures/names/main.tf:128  aws_rds_cluster_instance.bad
+  monitoring_interval 60 needs monitoring_role_arn ("A MonitoringRoleARN value is required if you specify a monitoring_interval value other than 0.")
+  fix: Set monitoring_role_arn, or monitoring_interval to 0
+  rule: pf-rds-monitoring-role-required
+
+ERROR tests/fixtures/names/main.tf:159  aws_iam_role_policy_attachment.bad_reserved
+  'arn:aws:iam::aws:policy/aws-service-role/AutoScalingServiceRolePolicy' is an AWS reserved policy of a service-linked role; IAM refuses to attach it to a role ("Cannot attach AWS reserved policy to an IAM role")
+  fix: Remove it from managed_policy_arns. If the service needs that role, let the service create its service-linked role, or declare AWS::IAM::ServiceLinkedRole; to grant the same permissions to your own role, copy the statements into a customer managed policy (AWS::IAM::ManagedPolicy)
+  rule: pf-iam-managed-policy-reserved
+
+ERROR tests/fixtures/names/main.tf:163  aws_iam_role_policy_attachment.bad_elsewhere
+  Policy ARN 'arn:aws-cn:iam::aws:policy/ReadOnlyAccess' names partition 'aws-cn' but the configuration deploys into 'aws'; IAM rejects the attachment with "Invalid ARN partition"
+  fix: Use the deploy partition (arn:aws:iam::aws:policy/...) or build the ARN from the AWS::Partition pseudo parameter
+  rule: pf-iam-policy-arn-partition
+
+ERROR tests/fixtures/names/main.tf:168  aws_iam_policy_attachment.bad
+  Policy ARN 'arn:aws-cn:iam::aws:policy/ReadOnlyAccess' names partition 'aws-cn' but the configuration deploys into 'aws'; IAM rejects the attachment with "Invalid ARN partition"
+  fix: Use the deploy partition (arn:aws:iam::aws:policy/...) or build the ARN from the AWS::Partition pseudo parameter
+  rule: pf-iam-policy-arn-partition
+
+ERROR tests/fixtures/names/main.tf:170  aws_iam_role.bad_many
+  26 managed policies are attached, but the hard maximum for AWS::IAM::Role is 25 (quota defaults: role 20, user 10, group 10; raisable only up to the hard maximum); deployment fails with LimitExceeded
+  fix: Consolidate statements into fewer managed policies
+  rule: pf-iam-managed-policy-count
+
+ERROR tests/fixtures/names/main.tf:186  aws_sqs_queue_redrive_policy.bad
+  a standard queue points at the FIFO dead-letter queue 'arn:aws:sqs:us-east-1:123456789012:dlq.fifo'; CreateQueue fails with "Dead-letter queue must be same type of queue as the source."
+  fix: Point a FIFO queue at a FIFO dead-letter queue (*.fifo) and a standard queue at a standard one
+  rule: pf-sqs-dlq-same-type
+
+ERROR tests/fixtures/names/main.tf:204  aws_ec2_managed_prefix_list_entry.bad
+  An IPv4 prefix list cannot hold the CIDR '2001:db8::/32' ("An (IPv4) prefix list cannot contain an (2001:db8::/32) CIDR.")
+  fix: Match the entry CIDRs to address_family, or split them into one list per family
+  rule: pf-ec2-prefix-list-address-family
+
+ERROR tests/fixtures/names/main.tf:218  aws_autoscaling_group_tag.bad
+  tag key 'aws:owner' uses the aws: prefix, which AWS reserves for its own tags; the group create fails with "Your account is not allowed to create tag aws:owner"
+  fix: Use a prefix of your own
+  rule: pf-asg-tags-aws-prefix-rejected
+
+ERROR tests/fixtures/names/main.tf:218  aws_autoscaling_group_tag.bad
+  Tag key 'aws:owner' uses the reserved aws: prefix; AWS rejects the create call with "aws: prefixed tag key names are not allowed for external use."
+  fix: Rename the tag key so it does not start with aws:
+  rule: pf-tags-aws-prefix
+
+ERROR tests/fixtures/names/main.tf:246  aws_ses_domain_mail_from.bad
+  mail_from_domain 'bounce.example.org' is not a subdomain of the identity 'example.com'; the MAIL FROM attributes call fails with "Provided MAIL-FROM domain <bounce.example.org> is not subdomain of the domain of the identity <example.com>."
+  fix: Use a subdomain of the identity, e.g. mail.example.com
+  rule: pf-ses-mail-from-domain-subdomain-of-identity
+
+ERROR tests/fixtures/names/main.tf:267  aws_wafv2_web_acl_rule.bad[1]
+  rule name 'same' is also used by Rules[0]; the create call fails with "You have duplicated some of the information in the parameter."
+  fix: Give every rule in Rules[] a distinct Priority and a distinct Name
+  rule: pf-wafv2-rule-unique
+
+69 resources, 342 rules checked: 16 errors, 0 warnings
+30 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

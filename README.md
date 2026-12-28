@@ -154,7 +154,11 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
+<<<<<<< HEAD
 - uses: badmintoncryer/terraform-provider-preflight@v0.1.3
+=======
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.4
+>>>>>>> origin/names
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
@@ -167,7 +171,11 @@ see [action.yml](action.yml). The tag or commit you pin is the version that runs
 version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
+<<<<<<< HEAD
 required_version = "0.1.3"                            # refuse to run with any other version
+=======
+required_version = "0.1.4"                            # refuse to run with any other version
+>>>>>>> origin/names
 exclude          = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
 enforce          = false                              # report only, always exit 0
 ```
@@ -196,6 +204,7 @@ data/data.json.gz        rules and mapping, embedded in the binary (generated)
 mapping/auto.json        attribute mapping derived from the two schemas (generated)
 mapping/overrides.yaml   what the generator cannot decide
 mapping/usable.txt       rules that survive the round trip through the mapping (generated)
+mapping/others.json      rules of that list that do not fit a resource that only makes the same thing as another (generated)
 mapping/exceptions.yaml  corrections to that list, with reasons
 mapping/provider.json    rules the AWS provider enforces itself, and since which version (generated)
 scripts/                 what generates them
