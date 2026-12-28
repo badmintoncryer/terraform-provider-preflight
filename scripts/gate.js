@@ -16,6 +16,9 @@ const { groups } = require('./overrides.js')();
 // What the engine puts in the place of AWS::AccountId
 const ACCOUNT = '123456789012';
 
+// What only happens through CloudFormation is not the provider's problem
+const ours = (r) => r.service !== 'terraform' && r.rejectedBy !== 'cloudformation';
+
 /** The CloudFormation types that a rule names */
 const reads = (r) => new Set([...r.resourceTypes, ...(r.rego.match(/AWS::\w+::\w+/g) ?? [])]);
 
@@ -109,7 +112,7 @@ function check(all, service, other) {
 }
 
 function worker() {
-  const all = rules().rules;
+  const all = rules().rules.filter(ours);
   process.on('message', ([service, other]) => {
     const l = check(all, service, other);
     const ids = (f) => l.filter(f).map((r) => r.id);
@@ -119,7 +122,7 @@ function worker() {
 }
 
 async function main() {
-  const cfn = rules().rules.filter((r) => r.service !== 'terraform');
+  const cfn = rules().rules.filter(ours);
   const by = [...Map.groupBy(cfn, (r) => r.service)].sort((a, b) => b[1].length - a[1].length);
   const others = Object.keys(json(mapping('auto.json'))).filter((t) => t.includes('@'));
   const part = process.argv[2] === 'others'; // without the round trip of the usual resources

@@ -8,7 +8,11 @@ const tf = terraform();
 const nd = servicePrefixes();
 const ov = require('./overrides.js')();
 const want = [
-  ...new Set([...rules().rules.flatMap((r) => r.resourceTypes), ...Object.keys(ov.types).filter((t) => ov.types[t])]),
+  ...new Set([
+    ...rules().rules.flatMap((r) => r.resourceTypes),
+    ...Object.keys(rules().extra ?? {}),
+    ...Object.keys(ov.types).filter((t) => ov.types[t]),
+  ]),
 ].filter((t) => t.startsWith('AWS::') && !t.includes('@'));
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const camel = (s) =>
