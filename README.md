@@ -34,6 +34,8 @@ terraform {
 data "preflight_check" "this" {}
 ```
 
+Terraform allows one `required_providers` block per module. If you already have one, add only the `preflight` line to it.
+
 ```console
 $ terraform plan
 ...
@@ -176,6 +178,8 @@ enforce          = false                              # report only, always exit
   common for IAM policies. Those are listed as `not checked`.
 - Rules that do not translate to Terraform yet. They are counted in the last line; `--skipped` lists them.
 - Permissions, quotas, and names that are already taken. It never calls AWS.
+- A problem in something that already exists, when your change does not touch it. AWS took it once, so changing a tag on an old cluster is
+  not stopped.
 
 ## How it works
 

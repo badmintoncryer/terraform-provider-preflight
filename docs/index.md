@@ -20,4 +20,5 @@ terraform {
 data "preflight_check" "this" {}
 ```
 
-Use it once, in the root module.
+Use it once, in the root module. Terraform allows one `required_providers` block per module, so if you already have one, add only the
+`preflight` entry to it.
