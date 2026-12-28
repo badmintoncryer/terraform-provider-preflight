@@ -154,6 +154,17 @@ impl Tree {
 pub fn nested<'a>(b: &'a Body, name: &'a str) -> Vec<&'a Block> {
     b.get_blocks(name).collect()
 }
+/// Whether what is written in a block as it is does not contradict these values
+pub fn alike(b: &Body, v: &serde_json::Value) -> bool {
+    b.attributes().all(|a| {
+        let x = &v[a.key.as_str()];
+        match &a.value {
+            Expression::String(s) if x.is_string() => x == s.as_str(),
+            Expression::Number(n) if x.is_number() => x.as_f64() == n.value().as_f64(),
+            _ => true,
+        }
+    })
+}
 fn dynamic<'a>(b: &'a Body, name: &str) -> Option<&'a Block> {
     b.get_blocks("dynamic")
         .find(|d| d.labels.first().is_some_and(|l| l.as_str() == name))

@@ -7,6 +7,7 @@ const { toCfn, toTf } = require('./convert.js');
 
 const map = json(mapping('auto.json'));
 const usable = new Set(fs.readFileSync(mapping('usable.txt'), 'utf8').split('\n'));
+const others = Object.keys(map).filter((t) => t.includes('@'));
 const cases = [];
 // Turns our own marker (JSON that is not a string yet) into a string, as it is in a plan
 const plain = (v) =>
@@ -17,9 +18,11 @@ for (const r of rules().rules) {
   for (const f of ['fail.template.json', 'pass.template.json']) {
     for (const x of Object.values(json(path.join(dir, f)).Resources)) {
       if (!map[x.Type]) continue;
-      const values = plain(toTf(x.Type, map[x.Type], x.Properties || {}));
-      const props = toCfn(x.Type, map[x.Type], JSON.parse(JSON.stringify(values))).props;
-      cases.push({ rule: r.id, type: x.Type, values, props });
+      for (const type of [x.Type, ...others.filter((t) => t.startsWith(`${x.Type}@`))]) {
+        const values = plain(toTf(x.Type, map[type], x.Properties || {}));
+        const props = toCfn(x.Type, map[type], JSON.parse(JSON.stringify(values))).props;
+        cases.push({ rule: r.id, type, values, props });
+      }
     }
   }
 }

@@ -103,8 +103,7 @@
    {"c":"Name","t":"name","ck":"string","tk":"string","how":"exact"},
    {"c":"ProviderARNs","t":"provider_arns","ck":"slist","tk":"set","how":"manual"}
  ]},
- "AWS::ApiGateway::RestApi": {"tf":"aws_api_gateway_rest_api","how":"auto","pairs":[
-   {"c":"Policy","t":"policy","ck":"json","tk":"string","how":"exact"},
+ "AWS::ApiGateway::RestApi": {"tf":"aws_api_gateway_rest_api","how":"auto","children":[{"t":"aws_api_gateway_rest_api_policy","link":"rest_api_id","as":"pol","one":true},{"t":"aws_api_gateway_rest_api_put","link":"rest_api_id","as":"put","one":true}],"pairs":[
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
    {"c":"MinimumCompressionSize","t":"minimum_compression_size","ck":"integer","tk":"string","how":"exact"},
    {"c":"Parameters","t":"parameters","ck":"map","tk":"map","how":"exact"},
@@ -115,11 +114,14 @@
    {"c":"EndpointConfiguration.Types","t":"endpoint_configuration[0].types","ck":"slist","tk":"list","how":"exact"},
    {"c":"EndpointConfiguration.VpcEndpointIds","t":"endpoint_configuration[0].vpc_endpoint_ids","ck":"slist","tk":"set","how":"exact"},
    {"c":"EndpointConfiguration.IpAddressType","t":"endpoint_configuration[0].ip_address_type","ck":"string","tk":"string","how":"exact"},
-   {"c":"Body","t":"body","ck":"json","tk":"string","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
    {"c":"SecurityPolicy","t":"security_policy","ck":"string","tk":"string","how":"exact"},
    {"c":"EndpointAccessMode","t":"endpoint_access_mode","ck":"string","tk":"string","how":"exact"},
-   {"c":"ApiKeySourceType","t":"api_key_source","ck":"string","tk":"string","how":"loose"}
+   {"c":"ApiKeySourceType","t":"api_key_source","ck":"string","tk":"string","how":"loose"},
+   {"c":"Policy","t":"policy","ck":"json","tk":"string","how":"manual"},
+   {"c":"Policy","t":"+pol[0].policy","ck":"json","tk":"string","how":"manual"},
+   {"c":"Body","t":"body","ck":"json","tk":"string","how":"manual"},
+   {"c":"Body","t":"+put[0].body","ck":"json","tk":"string","how":"manual"}
  ]},
  "AWS::ApiGateway::Deployment": {"tf":"aws_api_gateway_deployment","how":"auto","pairs":[
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
@@ -191,7 +193,7 @@
    {"c":"RestApiId","t":"rest_api_id","ck":"string","tk":"string","how":"exact"},
    {"c":"StatusCode","t":"status_code","ck":"string","tk":"string","how":"exact"}
  ]},
- "AWS::IAM::Role": {"tf":"aws_iam_role","how":"auto","pairs":[
+ "AWS::IAM::Role": {"tf":"aws_iam_role","how":"auto","children":[{"t":"aws_iam_role_policy_attachment","link":"role","into":"managed_policy_arns","take":"policy_arn"},{"t":"aws_iam_policy_attachment","link":"roles","into":"managed_policy_arns","take":"policy_arn"}],"pairs":[
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
    {"c":"ManagedPolicyArns","t":"managed_policy_arns","ck":"slist","tk":"set","how":"exact"},
    {"c":"MaxSessionDuration","t":"max_session_duration","ck":"integer","tk":"number","how":"exact"},
@@ -708,7 +710,7 @@
    {"c":"PolicyDocument","t":"policy_document","ck":"string","tk":"string","how":"exact"},
    {"c":"WorkspaceArn","t":"workspace_id","ck":"string","tk":"string","how":"loose"}
  ]},
- "AWS::APS::Workspace": {"tf":"aws_prometheus_workspace","how":"auto","children":[{"t":"aws_prometheus_alert_manager_definition","link":"workspace_id","as":"am","one":true},{"t":"aws_prometheus_workspace_configuration","link":"workspace_id","as":"conf","one":true}],"pairs":[
+ "AWS::APS::Workspace": {"tf":"aws_prometheus_workspace","how":"auto","children":[{"t":"aws_prometheus_alert_manager_definition","link":"workspace_id","as":"am","one":true},{"t":"aws_prometheus_workspace_configuration","link":"workspace_id","as":"conf","one":true},{"t":"aws_prometheus_query_logging_configuration","link":"workspace_id","as":"qlog","one":true}],"pairs":[
    {"c":"Alias","t":"alias","ck":"string","tk":"string","how":"exact"},
    {"c":"LoggingConfiguration.LogGroupArn","t":"logging_configuration[0].log_group_arn","ck":"string","tk":"string","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
@@ -716,7 +718,9 @@
    {"c":"AlertManagerDefinition","t":"+am[0].definition","how":"manual"},
    {"c":"WorkspaceConfiguration.LimitsPerLabelSets[].LabelSet","t":"+conf[0].limits_per_label_set[].label_set","ck":"tags","tk":"map","names":["Name","Value"],"how":"manual"},
    {"c":"WorkspaceConfiguration.LimitsPerLabelSets[].Limits.MaxSeries","t":"+conf[0].limits_per_label_set[].limits[0].max_series","how":"manual"},
-   {"c":"WorkspaceConfiguration.RetentionPeriodInDays","t":"+conf[0].retention_period_in_days","how":"manual"}
+   {"c":"WorkspaceConfiguration.RetentionPeriodInDays","t":"+conf[0].retention_period_in_days","how":"manual"},
+   {"c":"QueryLoggingConfiguration.Destinations[].CloudWatchLogs.LogGroupArn","t":"+qlog[0].destination[].cloudwatch_logs[0].log_group_arn","how":"manual"},
+   {"c":"QueryLoggingConfiguration.Destinations[].Filters.QspThreshold","t":"+qlog[0].destination[].filters[0].qsp_threshold","how":"manual"}
  ]},
  "AWS::Athena::DataCatalog": {"tf":"aws_athena_data_catalog","how":"auto","pairs":[
    {"c":"Type","t":"type","ck":"string","tk":"string","how":"exact"},
@@ -752,7 +756,7 @@
    {"c":"WorkGroupConfiguration.MonitoringConfiguration.S3LoggingConfiguration.KmsKey","t":"configuration[0].monitoring_configuration[0].s3_logging_configuration[0].kms_key","ck":"string","tk":"string","how":"stripped"},
    {"c":"WorkGroupConfiguration.ResultConfiguration.EncryptionConfiguration.KmsKey","t":"configuration[0].result_configuration[0].encryption_configuration[0].kms_key_arn","ck":"string","tk":"string","how":"loose"}
  ]},
- "AWS::AutoScaling::AutoScalingGroup": {"tf":"aws_autoscaling_group","how":"auto","children":[{"t":"aws_autoscaling_notification","link":"group_names","as":"ntf"}],"pairs":[
+ "AWS::AutoScaling::AutoScalingGroup": {"tf":"aws_autoscaling_group","how":"auto","children":[{"t":"aws_autoscaling_notification","link":"group_names","as":"ntf"},{"t":"aws_autoscaling_group_tag","link":"autoscaling_group_name","into":"tag","take":"tag[0]"}],"pairs":[
    {"c":"LifecycleHookSpecificationList[].DefaultResult","t":"initial_lifecycle_hook[].default_result","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"LifecycleHookSpecificationList[].HeartbeatTimeout","t":"initial_lifecycle_hook[].heartbeat_timeout","ck":"integer","tk":"number","how":"sub-exact"},
    {"c":"LifecycleHookSpecificationList[].LifecycleTransition","t":"initial_lifecycle_hook[].lifecycle_transition","ck":"string","tk":"string","how":"sub-exact"},
@@ -2079,7 +2083,7 @@
    {"c":"TimeoutInMinutes","t":"timeout_in_minutes","ck":"integer","tk":"number","how":"exact"},
    {"c":"NotificationARNs","t":"notification_arns","ck":"slist","tk":"set","how":"manual"}
  ]},
- "AWS::CloudFormation::StackSet": {"tf":"aws_cloudformation_stack_set","how":"auto","children":[{"t":"aws_cloudformation_stack_instances","link":"stack_set_name","as":"inst"}],"pairs":[
+ "AWS::CloudFormation::StackSet": {"tf":"aws_cloudformation_stack_set","how":"auto","children":[{"t":"aws_cloudformation_stack_instances","link":"stack_set_name","as":"inst"},{"t":"aws_cloudformation_stack_set_instance","link":"stack_set_name","as":"inst"}],"pairs":[
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
    {"c":"TemplateBody","t":"template_body","ck":"string","tk":"string","how":"exact"},
    {"c":"CallAs","t":"call_as","ck":"string","tk":"string","how":"exact"},
@@ -2105,7 +2109,9 @@
    {"c":"StackInstancesGroup[].DeploymentTargets.Accounts","t":"+inst[].deployment_targets[0].accounts","ck":"slist","tk":"set","how":"manual"},
    {"c":"StackInstancesGroup[].DeploymentTargets.AccountsUrl","t":"+inst[].deployment_targets[0].accounts_url","how":"manual"},
    {"c":"StackInstancesGroup[].DeploymentTargets.AccountFilterType","t":"+inst[].deployment_targets[0].account_filter_type","how":"manual"},
-   {"c":"StackInstancesGroup[].DeploymentTargets.OrganizationalUnitIds","t":"+inst[].deployment_targets[0].organizational_unit_ids","ck":"slist","tk":"set","how":"manual"}
+   {"c":"StackInstancesGroup[].DeploymentTargets.OrganizationalUnitIds","t":"+inst[].deployment_targets[0].organizational_unit_ids","ck":"slist","tk":"set","how":"manual"},
+   {"c":"StackInstancesGroup[].Regions","t":"+inst[].stack_set_instance_region","ck":"slist","tk":"string","how":"manual"},
+   {"c":"StackInstancesGroup[].DeploymentTargets.Accounts","t":"+inst[].account_id","ck":"slist","tk":"string","how":"manual"}
  ]},
  "AWS::CloudFront::Distribution": {"tf":"aws_cloudfront_distribution","how":"auto","pairs":[
    {"c":"DistributionConfig.DefaultCacheBehavior.Compress","t":"default_cache_behavior[0].compress","ck":"boolean","tk":"bool","how":"sub-exact"},
@@ -2792,20 +2798,22 @@
    {"c":"Targets[].TargetType","t":"target[].type","ck":"string","tk":"string","how":"tokens"},
    {"c":"Targets[].TargetAddress","t":"target[].address","how":"manual"}
  ]},
- "AWS::SQS::Queue": {"tf":"aws_sqs_queue","how":"auto","pairs":[
+ "AWS::SQS::Queue": {"tf":"aws_sqs_queue","how":"auto","children":[{"t":"aws_sqs_queue_redrive_policy","link":"queue_url","as":"dlq","one":true},{"t":"aws_sqs_queue_redrive_allow_policy","link":"queue_url","as":"allow","one":true}],"pairs":[
    {"c":"FifoThroughputLimit","t":"fifo_throughput_limit","ck":"string","tk":"string","how":"exact"},
    {"c":"KmsMasterKeyId","t":"kms_master_key_id","ck":"string","tk":"string","how":"exact"},
    {"c":"FifoQueue","t":"fifo_queue","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"KmsDataKeyReusePeriodSeconds","t":"kms_data_key_reuse_period_seconds","ck":"integer","tk":"number","how":"exact"},
-   {"c":"RedriveAllowPolicy","t":"redrive_allow_policy","ck":"json","tk":"string","how":"exact"},
    {"c":"SqsManagedSseEnabled","t":"sqs_managed_sse_enabled","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"DelaySeconds","t":"delay_seconds","ck":"integer","tk":"number","how":"exact"},
-   {"c":"RedrivePolicy","t":"redrive_policy","ck":"json","tk":"string","how":"exact"},
    {"c":"DeduplicationScope","t":"deduplication_scope","ck":"string","tk":"string","how":"exact"},
    {"c":"ContentBasedDeduplication","t":"content_based_deduplication","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
    {"c":"QueueName","t":"name","ck":"string","tk":"string","how":"stripped"},
-   {"c":"VisibilityTimeout","t":"visibility_timeout_seconds","ck":"integer","tk":"number","how":"loose"}
+   {"c":"VisibilityTimeout","t":"visibility_timeout_seconds","ck":"integer","tk":"number","how":"loose"},
+   {"c":"RedrivePolicy","t":"redrive_policy","ck":"json","tk":"string","how":"manual"},
+   {"c":"RedrivePolicy","t":"+dlq[0].redrive_policy","ck":"json","tk":"string","how":"manual"},
+   {"c":"RedriveAllowPolicy","t":"redrive_allow_policy","ck":"json","tk":"string","how":"manual"},
+   {"c":"RedriveAllowPolicy","t":"+allow[0].redrive_allow_policy","ck":"json","tk":"string","how":"manual"}
  ]},
  "AWS::S3::Bucket": {"tf":"aws_s3_bucket","how":"auto","children":[{"t":"aws_s3_bucket_lifecycle_configuration","link":"bucket","as":"life","one":true},{"t":"aws_s3_bucket_versioning","link":"bucket","as":"ver","one":true},{"t":"aws_s3_bucket_server_side_encryption_configuration","link":"bucket","as":"enc","one":true},{"t":"aws_s3_bucket_cors_configuration","link":"bucket","as":"cors","one":true},{"t":"aws_s3_bucket_website_configuration","link":"bucket","as":"web","one":true},{"t":"aws_s3_bucket_notification","link":"bucket","as":"notif","one":true},{"t":"aws_s3_bucket_replication_configuration","link":"bucket","as":"repl","one":true},{"t":"aws_s3_bucket_public_access_block","link":"bucket","as":"pab","one":true},{"t":"aws_s3_bucket_ownership_controls","link":"bucket","as":"own","one":true},{"t":"aws_s3_bucket_accelerate_configuration","link":"bucket","as":"acc","one":true},{"t":"aws_s3_bucket_acl","link":"bucket","as":"acl","one":true},{"t":"aws_s3_bucket_intelligent_tiering_configuration","link":"bucket","as":"tier"},{"t":"aws_s3_bucket_metadata_configuration","link":"bucket","as":"meta","one":true},{"t":"aws_s3_bucket_object_lock_configuration","link":"bucket","as":"lock","one":true}],"fn":"s3notif","pairs":[
    {"c":"LifecycleConfiguration.Rules[].Transitions[].StorageClass","t":"+life[0].rule[].transition[].storage_class","ck":"string","tk":"string","how":"sub-exact"},
@@ -3760,7 +3768,7 @@
    {"c":"PartitionCount","t":"partition_count","ck":"integer","tk":"number","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"}
  ]},
- "AWS::EC2::PrefixList": {"tf":"aws_ec2_managed_prefix_list","how":"manual","pairs":[
+ "AWS::EC2::PrefixList": {"tf":"aws_ec2_managed_prefix_list","how":"manual","children":[{"t":"aws_ec2_managed_prefix_list_entry","link":"prefix_list_id","into":"entry","take":{"cidr":"cidr","description":"description"}}],"pairs":[
    {"c":"MaxEntries","t":"max_entries","ck":"integer","tk":"number","how":"exact"},
    {"c":"Entries[].Description","t":"entry[].description","ck":"string","tk":"string","how":"exact"},
    {"c":"Entries[].Cidr","t":"entry[].cidr","ck":"string","tk":"string","how":"exact"},
@@ -3885,7 +3893,7 @@
    {"c":"InternetGatewayId","t":"internet_gateway_id","ck":"string","tk":"string","how":"exact"},
    {"c":"VpcId","t":"vpc_id","ck":"string","tk":"string","how":"exact"}
  ]},
- "AWS::EC2::VPCEndpoint": {"tf":"aws_vpc_endpoint","how":"manual","pairs":[
+ "AWS::EC2::VPCEndpoint": {"tf":"aws_vpc_endpoint","how":"manual","children":[{"t":"aws_vpc_endpoint_route_table_association","link":"vpc_endpoint_id","into":"route_table_ids","take":"route_table_id"},{"t":"aws_vpc_endpoint_subnet_association","link":"vpc_endpoint_id","into":"subnet_ids","take":"subnet_id"}],"pairs":[
    {"c":"PrivateDnsEnabled","t":"private_dns_enabled","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"VpcId","t":"vpc_id","ck":"string","tk":"string","how":"exact"},
    {"c":"RouteTableIds","t":"route_table_ids","ck":"slist","tk":"set","how":"exact"},
@@ -4519,7 +4527,7 @@
    {"c":"Engine","t":"engine","ck":"string","tk":"string","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"}
  ]},
- "AWS::ElastiCache::UserGroup": {"tf":"aws_elasticache_user_group","how":"auto","pairs":[
+ "AWS::ElastiCache::UserGroup": {"tf":"aws_elasticache_user_group","how":"auto","children":[{"t":"aws_elasticache_user_group_association","link":"user_group_id","into":"user_ids","take":"user_id"}],"pairs":[
    {"c":"UserGroupId","t":"user_group_id","ck":"string","tk":"string","how":"exact"},
    {"c":"Engine","t":"engine","ck":"string","tk":"string","how":"exact"},
    {"c":"UserIds","t":"user_ids","ck":"slist","tk":"set","how":"exact"},
@@ -5496,7 +5504,7 @@
    {"c":"Name","t":"name","ck":"string","tk":"string","how":"exact"},
    {"c":"MaxConcurrentRuns","t":"max_concurrent_runs","ck":"integer","tk":"number","how":"exact"}
  ]},
- "AWS::Grafana::Workspace": {"tf":"aws_grafana_workspace","how":"auto","pairs":[
+ "AWS::Grafana::Workspace": {"tf":"aws_grafana_workspace","how":"auto","children":[{"t":"aws_grafana_workspace_saml_configuration","link":"workspace_id","as":"saml","one":true}],"pairs":[
    {"c":"NotificationDestinations","t":"notification_destinations","ck":"slist","tk":"list","how":"exact"},
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
    {"c":"PermissionType","t":"permission_type","ck":"string","tk":"string","how":"exact"},
@@ -5513,7 +5521,10 @@
    {"c":"NetworkAccessControl.PrefixListIds","t":"network_access_control[0].prefix_list_ids","ck":"slist","tk":"set","how":"exact"},
    {"c":"NetworkAccessControl.VpceIds","t":"network_access_control[0].vpce_ids","ck":"slist","tk":"set","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
-   {"c":"OrganizationalUnits","t":"organizational_units","ck":"slist","tk":"list","how":"manual"}
+   {"c":"OrganizationalUnits","t":"organizational_units","ck":"slist","tk":"list","how":"manual"},
+   {"c":"SamlConfiguration.IdpMetadata.Url","t":"+saml[0].idp_metadata_url","how":"manual"},
+   {"c":"SamlConfiguration.IdpMetadata.Xml","t":"+saml[0].idp_metadata_xml","how":"manual"},
+   {"c":"SamlConfiguration.LoginValidityDuration","t":"+saml[0].login_validity_duration","how":"manual"}
  ]},
  "AWS::IAM::Policy": {"tf":"aws_iam_role_policy","how":"manual","pairs":[
    {"c":"PolicyDocument","t":"policy","ck":"whole:json","tk":"string","how":"manual"},
@@ -5542,15 +5553,17 @@
    {"c":"Roles","t":"role","ck":"slist","tk":"string","how":"exact"},
    {"c":"InstanceProfileName","t":"name","ck":"string","tk":"string","how":"stripped"}
  ]},
- "AWS::IAM::User": {"tf":"aws_iam_user","how":"auto","pairs":[
+ "AWS::IAM::User": {"tf":"aws_iam_user","how":"auto","children":[{"t":"aws_iam_user_policy_attachment","link":"user","as":"att"},{"t":"aws_iam_policy_attachment","link":"users","as":"att"}],"pairs":[
    {"c":"Path","t":"path","ck":"string","tk":"string","how":"exact"},
    {"c":"PermissionsBoundary","t":"permissions_boundary","ck":"string","tk":"string","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
-   {"c":"UserName","t":"name","ck":"string","tk":"string","how":"stripped"}
+   {"c":"UserName","t":"name","ck":"string","tk":"string","how":"stripped"},
+   {"c":"ManagedPolicyArns[]","t":"+att[].policy_arn","how":"manual"}
  ]},
- "AWS::IAM::Group": {"tf":"aws_iam_group","how":"auto","pairs":[
+ "AWS::IAM::Group": {"tf":"aws_iam_group","how":"auto","children":[{"t":"aws_iam_group_policy_attachment","link":"group","as":"att"},{"t":"aws_iam_policy_attachment","link":"groups","as":"att"}],"pairs":[
    {"c":"Path","t":"path","ck":"string","tk":"string","how":"exact"},
-   {"c":"GroupName","t":"name","ck":"string","tk":"string","how":"stripped"}
+   {"c":"GroupName","t":"name","ck":"string","tk":"string","how":"stripped"},
+   {"c":"ManagedPolicyArns[]","t":"+att[].policy_arn","how":"manual"}
  ]},
  "AWS::IAM::OIDCProvider": {"tf":"aws_iam_openid_connect_provider","how":"manual","pairs":[
    {"c":"ClientIdList","t":"client_id_list","ck":"slist","tk":"set","how":"exact"},
@@ -6273,7 +6286,7 @@
    {"c":"TLSInspectionConfiguration.ServerCertificateConfigurations[].ServerCertificates[].ResourceArn","t":"tls_inspection_configuration[0].server_certificate_configuration[].server_certificate[].resource_arn","how":"manual"},
    {"c":"TLSInspectionConfiguration.ServerCertificateConfigurations[].CertificateAuthorityArn","t":"tls_inspection_configuration[0].server_certificate_configuration[].certificate_authority_arn","how":"manual"}
  ]},
- "AWS::OpenSearchService::Domain": {"tf":"aws_opensearch_domain","how":"auto","children":[{"t":"aws_opensearch_domain_saml_options","link":"domain_name","as":"saml","one":true}],"keyed":[{"c":"LogPublishingOptions","t":"log_publishing_options[].log_type"}],"pairs":[
+ "AWS::OpenSearchService::Domain": {"tf":"aws_opensearch_domain","how":"auto","children":[{"t":"aws_opensearch_domain_saml_options","link":"domain_name","as":"saml","one":true},{"t":"aws_opensearch_domain_policy","link":"domain_name","as":"pol","one":true}],"keyed":[{"c":"LogPublishingOptions","t":"log_publishing_options[].log_type"}],"pairs":[
    {"c":"AdvancedSecurityOptions.SAMLOptions.MasterBackendRole","t":"+saml[0].saml_options[0].master_backend_role","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"AdvancedSecurityOptions.SAMLOptions.SubjectKey","t":"+saml[0].saml_options[0].subject_key","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"AdvancedSecurityOptions.SAMLOptions.Idp.EntityId","t":"+saml[0].saml_options[0].idp[0].entity_id","ck":"string","tk":"string","how":"sub-exact"},
@@ -6288,7 +6301,6 @@
    {"c":"SnapshotOptions.AutomatedSnapshotStartHour","t":"snapshot_options[0].automated_snapshot_start_hour","ck":"integer","tk":"number","how":"exact"},
    {"c":"VPCOptions.SecurityGroupIds","t":"vpc_options[0].security_group_ids","ck":"slist","tk":"set","how":"exact"},
    {"c":"VPCOptions.SubnetIds","t":"vpc_options[0].subnet_ids","ck":"slist","tk":"set","how":"exact"},
-   {"c":"AccessPolicies","t":"access_policies","ck":"json","tk":"string","how":"exact"},
    {"c":"DomainEndpointOptions.CustomEndpointEnabled","t":"domain_endpoint_options[0].custom_endpoint_enabled","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"DomainEndpointOptions.EnforceHTTPS","t":"domain_endpoint_options[0].enforce_https","ck":"boolean","tk":"bool","how":"exact"},
    {"c":"DomainEndpointOptions.CustomEndpointCertificateArn","t":"domain_endpoint_options[0].custom_endpoint_certificate_arn","ck":"string","tk":"string","how":"exact"},
@@ -6346,7 +6358,9 @@
    {"c":"LogPublishingOptions[].CloudWatchLogsLogGroupArn","t":"log_publishing_options[].cloudwatch_log_group_arn","how":"manual"},
    {"c":"LogPublishingOptions[].Enabled","t":"log_publishing_options[].enabled","how":"manual"},
    {"c":"EncryptionAtRestOptions.Enabled","t":"encrypt_at_rest[0].enabled","how":"manual"},
-   {"c":"EncryptionAtRestOptions.KmsKeyId","t":"encrypt_at_rest[0].kms_key_id","how":"manual"}
+   {"c":"EncryptionAtRestOptions.KmsKeyId","t":"encrypt_at_rest[0].kms_key_id","how":"manual"},
+   {"c":"AccessPolicies","t":"access_policies","ck":"json","tk":"string","how":"manual"},
+   {"c":"AccessPolicies","t":"+pol[0].access_policies","ck":"json","tk":"string","how":"manual"}
  ]},
  "AWS::Pipes::Pipe": {"tf":"aws_pipes_pipe","how":"auto","pairs":[
    {"c":"SourceParameters.DynamoDBStreamParameters.StartingPosition","t":"source_parameters[0].dynamodb_stream_parameters[0].starting_position","ck":"string","tk":"string","how":"sub-exact"},
@@ -6873,7 +6887,7 @@
    {"c":"GeoProximityLocation.Coordinates.Latitude","t":"geoproximity_routing_policy[0].coordinates[0].latitude","how":"manual"},
    {"c":"GeoProximityLocation.Coordinates.Longitude","t":"geoproximity_routing_policy[0].coordinates[0].longitude","how":"manual"}
  ]},
- "AWS::Route53::HostedZone": {"tf":"aws_route53_zone","how":"auto","children":[{"t":"aws_route53_query_log","link":"zone_id","as":"ql","one":true}],"pairs":[
+ "AWS::Route53::HostedZone": {"tf":"aws_route53_zone","how":"auto","children":[{"t":"aws_route53_query_log","link":"zone_id","as":"ql","one":true},{"t":"aws_route53_zone_association","link":"zone_id","into":"vpc","take":{"vpc_id":"vpc_id","vpc_region":"vpc_region"}}],"pairs":[
    {"c":"Name","t":"name","ck":"string","tk":"string","how":"exact"},
    {"c":"DelegationSetId","t":"delegation_set_id","ck":"string","tk":"string","how":"exact"},
    {"c":"HostedZoneConfig.Comment","t":"comment","ck":"string","tk":"string","how":"loose"},
@@ -7680,7 +7694,7 @@
    {"c":"Targets[].Id","t":"+att[].target[0].id","how":"manual"},
    {"c":"Targets[].Port","t":"+att[].target[0].port","how":"manual"}
  ]},
- "AWS::WAFv2::WebACL": {"tf":"aws_wafv2_web_acl","how":"auto","fn":"waf","keyed":[{"c":"CustomResponseBodies","t":"custom_response_body[].key"}],"pairs":[
+ "AWS::WAFv2::WebACL": {"tf":"aws_wafv2_web_acl","how":"auto","children":[{"t":"aws_wafv2_web_acl_rule","link":"web_acl_arn","into":"rule","take":{"name":"name","priority":"priority","action":"action","override_action":"override_action","statement":"statement","visibility_config":"visibility_config","rule_label":"rule_label","captcha_config":"captcha_config","challenge_config":"challenge_config"}}],"fn":"waf","keyed":[{"c":"CustomResponseBodies","t":"custom_response_body[].key"}],"pairs":[
    {"c":"Rules[].Statement.ManagedRuleGroupStatement.ManagedRuleGroupConfigs[].AWSManagedRulesAntiDDoSRuleSet.ClientSideActionConfig.Challenge.UsageOfAction","t":"rule[].statement[0].managed_rule_group_statement[0].managed_rule_group_configs[].aws_managed_rules_anti_ddos_rule_set[0].client_side_action_config[0].challenge[0].usage_of_action","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"Rules[].Statement.ManagedRuleGroupStatement.ManagedRuleGroupConfigs[].AWSManagedRulesAntiDDoSRuleSet.ClientSideActionConfig.Challenge.Sensitivity","t":"rule[].statement[0].managed_rule_group_statement[0].managed_rule_group_configs[].aws_managed_rules_anti_ddos_rule_set[0].client_side_action_config[0].challenge[0].sensitivity","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"TokenDomains","t":"token_domains","ck":"slist","tk":"set","how":"exact"},
@@ -8287,5 +8301,298 @@
    {"c":"EncryptionConfiguration.SseType","t":"encryption_configuration[0].sse_type","ck":"string","tk":"string","how":"exact"},
    {"c":"EncryptionConfiguration.KmsKeyArn","t":"encryption_configuration[0].kms_key_arn","ck":"string","tk":"string","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"}
+ ]},
+ "AWS::IAM::Role@aws_iam_role_policy_attachment": {"tf":"aws_iam_role_policy_attachment","how":"manual","pairs":[
+   {"c":"ManagedPolicyArns[0]","t":"policy_arn","how":"manual"}
+ ]},
+ "AWS::IAM::User@aws_iam_user_policy_attachment": {"tf":"aws_iam_user_policy_attachment","how":"manual","pairs":[
+   {"c":"ManagedPolicyArns[0]","t":"policy_arn","how":"manual"}
+ ]},
+ "AWS::IAM::Group@aws_iam_group_policy_attachment": {"tf":"aws_iam_group_policy_attachment","how":"manual","pairs":[
+   {"c":"ManagedPolicyArns[0]","t":"policy_arn","how":"manual"}
+ ]},
+ "AWS::IAM::Role@aws_iam_policy_attachment": {"tf":"aws_iam_policy_attachment","how":"manual","only":{"roles":true},"pairs":[
+   {"c":"ManagedPolicyArns[0]","t":"policy_arn","how":"manual"}
+ ]},
+ "AWS::IAM::User@aws_iam_policy_attachment": {"tf":"aws_iam_policy_attachment","how":"manual","only":{"users":true},"pairs":[
+   {"c":"ManagedPolicyArns[0]","t":"policy_arn","how":"manual"}
+ ]},
+ "AWS::IAM::Group@aws_iam_policy_attachment": {"tf":"aws_iam_policy_attachment","how":"manual","only":{"groups":true},"pairs":[
+   {"c":"ManagedPolicyArns[0]","t":"policy_arn","how":"manual"}
+ ]},
+ "AWS::SQS::Queue@aws_sqs_queue_redrive_policy": {"tf":"aws_sqs_queue_redrive_policy","how":"manual","pairs":[
+   {"c":"RedrivePolicy","t":"redrive_policy","ck":"json","tk":"string","how":"manual"}
+ ]},
+ "AWS::SQS::Queue@aws_sqs_queue_redrive_allow_policy": {"tf":"aws_sqs_queue_redrive_allow_policy","how":"manual","pairs":[
+   {"c":"RedriveAllowPolicy","t":"redrive_allow_policy","ck":"json","tk":"string","how":"manual"}
+ ]},
+ "AWS::RDS::DBInstance@aws_rds_cluster_instance": {"tf":"aws_rds_cluster_instance","how":"manual","pairs":[
+   {"c":"MonitoringInterval","t":"monitoring_interval","ck":"integer","tk":"number","how":"exact"},
+   {"c":"DBParameterGroupName","t":"db_parameter_group_name","ck":"string","tk":"string","how":"exact"},
+   {"c":"Engine","t":"engine","ck":"string","tk":"string","how":"exact"},
+   {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
+   {"c":"PerformanceInsightsKMSKeyId","t":"performance_insights_kms_key_id","ck":"string","tk":"string","how":"exact"},
+   {"c":"EngineVersion","t":"engine_version","ck":"string","tk":"string","how":"exact"},
+   {"c":"PerformanceInsightsRetentionPeriod","t":"performance_insights_retention_period","ck":"integer","tk":"number","how":"exact"},
+   {"c":"AvailabilityZone","t":"availability_zone","ck":"string","tk":"string","how":"exact"},
+   {"c":"AutoMinorVersionUpgrade","t":"auto_minor_version_upgrade","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"DBSubnetGroupName","t":"db_subnet_group_name","ck":"string","tk":"string","how":"exact"},
+   {"c":"PromotionTier","t":"promotion_tier","ck":"integer","tk":"number","how":"exact"},
+   {"c":"PubliclyAccessible","t":"publicly_accessible","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"MonitoringRoleArn","t":"monitoring_role_arn","ck":"string","tk":"string","how":"exact"},
+   {"c":"PreferredBackupWindow","t":"preferred_backup_window","ck":"string","tk":"string","how":"exact"},
+   {"c":"CopyTagsToSnapshot","t":"copy_tags_to_snapshot","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"PreferredMaintenanceWindow","t":"preferred_maintenance_window","ck":"string","tk":"string","how":"exact"},
+   {"c":"CustomIAMInstanceProfile","t":"custom_iam_instance_profile","ck":"string","tk":"string","how":"exact"},
+   {"c":"ApplyImmediately","t":"apply_immediately","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"EnablePerformanceInsights","t":"performance_insights_enabled","ck":"boolean","tk":"bool","how":"tokens"},
+   {"c":"DBInstanceIdentifier","t":"identifier","how":"manual"},
+   {"c":"DBInstanceClass","t":"instance_class","how":"manual"},
+   {"c":"DBClusterIdentifier","t":"cluster_identifier","how":"manual"}
+ ]},
+ "AWS::EC2::SecurityGroup@aws_default_security_group": {"tf":"aws_default_security_group","how":"manual","fn":"sg","pairs":[
+   {"c":"SecurityGroupIngress[].Description","t":"ingress[].description","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"SecurityGroupIngress[].FromPort","t":"ingress[].from_port","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"SecurityGroupIngress[].ToPort","t":"ingress[].to_port","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"SecurityGroupEgress[].Description","t":"egress[].description","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"SecurityGroupEgress[].FromPort","t":"egress[].from_port","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"SecurityGroupEgress[].ToPort","t":"egress[].to_port","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
+   {"c":"VpcId","t":"vpc_id","ck":"string","tk":"string","how":"exact"}
+ ]},
+ "AWS::EC2::Subnet@aws_default_subnet": {"tf":"aws_default_subnet","how":"manual","pairs":[
+   {"c":"AssignIpv6AddressOnCreation","t":"assign_ipv6_address_on_creation","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"MapPublicIpOnLaunch","t":"map_public_ip_on_launch","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"EnableDns64","t":"enable_dns64","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"AvailabilityZone","t":"availability_zone","ck":"string","tk":"string","how":"exact"},
+   {"c":"Ipv6Native","t":"ipv6_native","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"Ipv6CidrBlock","t":"ipv6_cidr_block","ck":"string","tk":"string","how":"exact"},
+   {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
+   {"c":"PrivateDnsNameOptionsOnLaunch.HostnameType","t":"private_dns_hostname_type_on_launch","ck":"string","tk":"string","how":"loose"}
+ ]},
+ "AWS::EC2::Instance@aws_spot_instance_request": {"tf":"aws_spot_instance_request","how":"manual","pairs":[
+   {"c":"AvailabilityZone","t":"availability_zone","ck":"string","tk":"string","how":"exact"},
+   {"c":"CpuOptions.CoreCount","t":"cpu_options[0].core_count","ck":"integer","tk":"number","how":"exact"},
+   {"c":"CpuOptions.ThreadsPerCore","t":"cpu_options[0].threads_per_core","ck":"integer","tk":"number","how":"exact"},
+   {"c":"CreditSpecification.CPUCredits","t":"credit_specification[0].cpu_credits","ck":"string","tk":"string","how":"exact"},
+   {"c":"DisableApiTermination","t":"disable_api_termination","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"EbsOptimized","t":"ebs_optimized","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"EnclaveOptions.Enabled","t":"enclave_options[0].enabled","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"HostId","t":"host_id","ck":"string","tk":"string","how":"exact"},
+   {"c":"HostResourceGroupArn","t":"host_resource_group_arn","ck":"string","tk":"string","how":"exact"},
+   {"c":"IamInstanceProfile","t":"iam_instance_profile","ck":"string","tk":"string","how":"exact"},
+   {"c":"InstanceInitiatedShutdownBehavior","t":"instance_initiated_shutdown_behavior","ck":"string","tk":"string","how":"exact"},
+   {"c":"InstanceType","t":"instance_type","ck":"string","tk":"string","how":"exact"},
+   {"c":"Ipv6AddressCount","t":"ipv6_address_count","ck":"integer","tk":"number","how":"exact"},
+   {"c":"KeyName","t":"key_name","ck":"string","tk":"string","how":"exact"},
+   {"c":"LaunchTemplate.Version","t":"launch_template[0].version","ck":"string","tk":"string","how":"exact"},
+   {"c":"Monitoring","t":"monitoring","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"NetworkInterfaces[].DeleteOnTermination","t":"network_interface[].delete_on_termination","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"NetworkInterfaces[].DeviceIndex","t":"network_interface[].device_index","ck":"string","tk":"number","how":"exact"},
+   {"c":"NetworkInterfaces[].NetworkInterfaceId","t":"network_interface[].network_interface_id","ck":"string","tk":"string","how":"exact"},
+   {"c":"PrivateDnsNameOptions.EnableResourceNameDnsAAAARecord","t":"private_dns_name_options[0].enable_resource_name_dns_aaaa_record","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"PrivateDnsNameOptions.EnableResourceNameDnsARecord","t":"private_dns_name_options[0].enable_resource_name_dns_a_record","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"PrivateDnsNameOptions.HostnameType","t":"private_dns_name_options[0].hostname_type","ck":"string","tk":"string","how":"exact"},
+   {"c":"SecurityGroups","t":"security_groups","ck":"slist","tk":"set","how":"exact"},
+   {"c":"SourceDestCheck","t":"source_dest_check","ck":"boolean","tk":"bool","how":"exact"},
+   {"c":"SubnetId","t":"subnet_id","ck":"string","tk":"string","how":"exact"},
+   {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
+   {"c":"Tenancy","t":"tenancy","ck":"string","tk":"string","how":"exact"},
+   {"c":"UserData","t":"user_data","ck":"string","tk":"string","how":"exact"},
+   {"c":"MetadataOptions.HttpPutResponseHopLimit","t":"metadata_options[0].http_put_response_hop_limit","ck":"integer","tk":"number","how":"exact"},
+   {"c":"MetadataOptions.HttpProtocolIpv6","t":"metadata_options[0].http_protocol_ipv6","ck":"string","tk":"string","how":"exact"},
+   {"c":"MetadataOptions.HttpTokens","t":"metadata_options[0].http_tokens","ck":"string","tk":"string","how":"exact"},
+   {"c":"MetadataOptions.InstanceMetadataTags","t":"metadata_options[0].instance_metadata_tags","ck":"string","tk":"string","how":"exact"},
+   {"c":"MetadataOptions.HttpEndpoint","t":"metadata_options[0].http_endpoint","ck":"string","tk":"string","how":"exact"},
+   {"c":"LaunchTemplate.LaunchTemplateId","t":"launch_template[0].id","ck":"string","tk":"string","how":"tokens"},
+   {"c":"LaunchTemplate.LaunchTemplateName","t":"launch_template[0].name","ck":"string","tk":"string","how":"tokens"},
+   {"c":"ImageId","t":"ami","how":"manual"},
+   {"c":"HibernationOptions.Configured","t":"hibernation","how":"manual"},
+   {"c":"SecurityGroupIds","t":"vpc_security_group_ids","ck":"slist","tk":"set","how":"manual"},
+   {"c":"Ipv6Addresses[].Ipv6Address","t":"ipv6_addresses[]","how":"manual"},
+   {"c":"PlacementGroupName","t":"placement_group","how":"manual"},
+   {"c":"PrivateIpAddress","t":"private_ip","how":"manual"},
+   {"c":"BlockDeviceMappings[].DeviceName","t":"ebs_block_device[].device_name","how":"manual"},
+   {"c":"BlockDeviceMappings[].Ebs.DeleteOnTermination","t":"ebs_block_device[].delete_on_termination","how":"manual"},
+   {"c":"BlockDeviceMappings[].Ebs.Encrypted","t":"ebs_block_device[].encrypted","how":"manual"},
+   {"c":"BlockDeviceMappings[].Ebs.Iops","t":"ebs_block_device[].iops","how":"manual"},
+   {"c":"BlockDeviceMappings[].Ebs.KmsKeyId","t":"ebs_block_device[].kms_key_id","how":"manual"},
+   {"c":"BlockDeviceMappings[].Ebs.SnapshotId","t":"ebs_block_device[].snapshot_id","how":"manual"},
+   {"c":"BlockDeviceMappings[].Ebs.Throughput","t":"ebs_block_device[].throughput","how":"manual"},
+   {"c":"BlockDeviceMappings[].Ebs.VolumeSize","t":"ebs_block_device[].volume_size","how":"manual"},
+   {"c":"BlockDeviceMappings[].Ebs.VolumeType","t":"ebs_block_device[].volume_type","how":"manual"}
+ ]},
+ "AWS::EC2::SecurityGroupIngress@aws_security_group_rule": {"tf":"aws_security_group_rule","how":"manual","only":{"type":"ingress"},"spread":["cidr_blocks","ipv6_cidr_blocks","prefix_list_ids","source_security_group_id","self"],"pairs":[
+   {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
+   {"c":"FromPort","t":"from_port","ck":"integer","tk":"number","how":"exact"},
+   {"c":"ToPort","t":"to_port","ck":"integer","tk":"number","how":"exact"},
+   {"c":"IpProtocol","t":"protocol","how":"manual"},
+   {"c":"GroupId","t":"security_group_id","how":"manual"},
+   {"c":"CidrIp","t":"cidr_blocks[0]","how":"manual"},
+   {"c":"CidrIpv6","t":"ipv6_cidr_blocks[0]","how":"manual"},
+   {"c":"SourcePrefixListId","t":"prefix_list_ids[0]","how":"manual"},
+   {"c":"SourceSecurityGroupId","t":"source_security_group_id","how":"manual"},
+   {"c":"SourceSecurityGroupId","t":"self","map":{"true":"self"},"how":"manual"}
+ ]},
+ "AWS::EC2::SecurityGroupEgress@aws_security_group_rule": {"tf":"aws_security_group_rule","how":"manual","only":{"type":"egress"},"spread":["cidr_blocks","ipv6_cidr_blocks","prefix_list_ids","source_security_group_id","self"],"pairs":[
+   {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
+   {"c":"FromPort","t":"from_port","ck":"integer","tk":"number","how":"exact"},
+   {"c":"ToPort","t":"to_port","ck":"integer","tk":"number","how":"exact"},
+   {"c":"IpProtocol","t":"protocol","how":"manual"},
+   {"c":"GroupId","t":"security_group_id","how":"manual"},
+   {"c":"CidrIp","t":"cidr_blocks[0]","how":"manual"},
+   {"c":"CidrIpv6","t":"ipv6_cidr_blocks[0]","how":"manual"},
+   {"c":"DestinationPrefixListId","t":"prefix_list_ids[0]","how":"manual"},
+   {"c":"DestinationSecurityGroupId","t":"source_security_group_id","how":"manual"},
+   {"c":"DestinationSecurityGroupId","t":"self","map":{"true":"self"},"how":"manual"}
+ ]},
+ "AWS::SES::EmailIdentity@aws_ses_domain_identity": {"tf":"aws_ses_domain_identity","how":"manual","children":[{"t":"aws_ses_domain_mail_from","link":"domain","as":"mf","one":true}],"pairs":[
+   {"c":"EmailIdentity","t":"domain","how":"manual"},
+   {"c":"MailFromAttributes.MailFromDomain","t":"+mf[0].mail_from_domain","how":"manual"},
+   {"c":"MailFromAttributes.BehaviorOnMxFailure","t":"+mf[0].behavior_on_mx_failure","how":"manual"}
+ ]},
+ "AWS::SES::ConfigurationSetEventDestination@aws_ses_event_destination": {"tf":"aws_ses_event_destination","how":"manual","pairs":[
+   {"c":"ConfigurationSetName","t":"configuration_set_name","ck":"string","tk":"string","how":"exact"},
+   {"c":"EventDestination.Name","t":"name","how":"manual"},
+   {"c":"EventDestination.Enabled","t":"enabled","how":"manual"},
+   {"c":"EventDestination.MatchingEventTypes","t":"matching_types","ck":"slist","tk":"set","how":"manual"},
+   {"c":"EventDestination.CloudWatchDestination.DimensionConfigurations[].DimensionName","t":"cloudwatch_destination[].dimension_name","how":"manual"},
+   {"c":"EventDestination.CloudWatchDestination.DimensionConfigurations[].DimensionValueSource","t":"cloudwatch_destination[].value_source","how":"manual"},
+   {"c":"EventDestination.CloudWatchDestination.DimensionConfigurations[].DefaultDimensionValue","t":"cloudwatch_destination[].default_value","how":"manual"},
+   {"c":"EventDestination.KinesisFirehoseDestination.IAMRoleARN","t":"kinesis_destination[0].role_arn","how":"manual"},
+   {"c":"EventDestination.KinesisFirehoseDestination.DeliveryStreamARN","t":"kinesis_destination[0].stream_arn","how":"manual"},
+   {"c":"EventDestination.SnsDestination.TopicARN","t":"sns_destination[0].topic_arn","how":"manual"}
+ ]},
+ "AWS::MSK::BatchScramSecret@aws_msk_single_scram_secret_association": {"tf":"aws_msk_single_scram_secret_association","how":"manual","pairs":[
+   {"c":"ClusterArn","t":"cluster_arn","ck":"string","tk":"string","how":"exact"},
+   {"c":"SecretArnList[0]","t":"secret_arn","how":"manual"}
+ ]},
+ "AWS::DMS::Endpoint@aws_dms_s3_endpoint": {"tf":"aws_dms_s3_endpoint","how":"manual","when":{"EngineName":"s3"},"pairs":[
+   {"c":"S3Settings.TimestampColumnName","t":"timestamp_column_name","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.EnableStatistics","t":"enable_statistics","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.DatePartitionSequence","t":"date_partition_sequence","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.IncludeOpForFullLoad","t":"include_op_for_full_load","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.CsvNullValue","t":"csv_null_value","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.CdcInsertsAndUpdates","t":"cdc_inserts_and_updates","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.BucketName","t":"bucket_name","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.ServerSideEncryptionKmsKeyId","t":"server_side_encryption_kms_key_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.UseTaskStartTimeForFullLoadTimestamp","t":"use_task_start_time_for_full_load_timestamp","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.DataFormat","t":"data_format","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.CsvDelimiter","t":"csv_delimiter","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.IgnoreHeaderRows","t":"ignore_header_rows","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"S3Settings.CannedAclForObjects","t":"canned_acl_for_objects","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.ServiceAccessRoleArn","t":"service_access_role_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.ParquetTimestampInMillisecond","t":"parquet_timestamp_in_millisecond","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.PreserveTransactions","t":"preserve_transactions","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.BucketFolder","t":"bucket_folder","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.DatePartitionDelimiter","t":"date_partition_delimiter","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.EncodingType","t":"encoding_type","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.ParquetVersion","t":"parquet_version","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.AddColumnName","t":"add_column_name","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.CdcMinFileSize","t":"cdc_min_file_size","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"S3Settings.ExternalTableDefinition","t":"external_table_definition","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.UseCsvNoSupValue","t":"use_csv_no_sup_value","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.MaxFileSize","t":"max_file_size","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"S3Settings.CsvNoSupValue","t":"csv_no_sup_value","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.CdcPath","t":"cdc_path","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.CsvRowDelimiter","t":"csv_row_delimiter","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.RowGroupLength","t":"row_group_length","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"S3Settings.CdcMaxBatchInterval","t":"cdc_max_batch_interval","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"S3Settings.DataPageSize","t":"data_page_size","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"S3Settings.DictPageSizeLimit","t":"dict_page_size_limit","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"S3Settings.DatePartitionEnabled","t":"date_partition_enabled","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.CompressionType","t":"compression_type","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.DatePartitionTimezone","t":"date_partition_timezone","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.CdcInsertsOnly","t":"cdc_inserts_only","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.EncryptionMode","t":"encryption_mode","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.AddTrailingPaddingCharacter","t":"add_trailing_padding_character","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"S3Settings.ExpectedBucketOwner","t":"expected_bucket_owner","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"S3Settings.GlueCatalogGeneration","t":"glue_catalog_generation","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
+   {"c":"EndpointIdentifier","t":"endpoint_id","how":"manual"},
+   {"c":"EndpointType","t":"endpoint_type","how":"manual"},
+   {"c":"SslMode","t":"ssl_mode","how":"manual"},
+   {"c":"CertificateArn","t":"certificate_arn","how":"manual"},
+   {"c":"KmsKeyId","t":"kms_key_arn","how":"manual"}
+ ]},
+ "AWS::CloudFront::Distribution@aws_cloudfront_multitenant_distribution": {"tf":"aws_cloudfront_multitenant_distribution","how":"manual","when":{"DistributionConfig.ConnectionMode":"tenant-only"},"pairs":[
+   {"c":"DistributionConfig.CacheBehaviors[].Compress","t":"cache_behavior[].compress","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].FunctionAssociations[].FunctionARN","t":"cache_behavior[].function_association[].function_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].FunctionAssociations[].EventType","t":"cache_behavior[].function_association[].event_type","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].LambdaFunctionAssociations[].IncludeBody","t":"cache_behavior[].lambda_function_association[].include_body","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].LambdaFunctionAssociations[].EventType","t":"cache_behavior[].lambda_function_association[].event_type","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].LambdaFunctionAssociations[].LambdaFunctionARN","t":"cache_behavior[].lambda_function_association[].lambda_function_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].TargetOriginId","t":"cache_behavior[].target_origin_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].ViewerProtocolPolicy","t":"cache_behavior[].viewer_protocol_policy","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].ResponseHeadersPolicyId","t":"cache_behavior[].response_headers_policy_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].RealtimeLogConfigArn","t":"cache_behavior[].realtime_log_config_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].FieldLevelEncryptionId","t":"cache_behavior[].field_level_encryption_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].PathPattern","t":"cache_behavior[].path_pattern","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].OriginRequestPolicyId","t":"cache_behavior[].origin_request_policy_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CacheBehaviors[].CachePolicyId","t":"cache_behavior[].cache_policy_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.Compress","t":"default_cache_behavior[0].compress","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.FunctionAssociations[].FunctionARN","t":"default_cache_behavior[0].function_association[].function_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.FunctionAssociations[].EventType","t":"default_cache_behavior[0].function_association[].event_type","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.LambdaFunctionAssociations[].IncludeBody","t":"default_cache_behavior[0].lambda_function_association[].include_body","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.LambdaFunctionAssociations[].EventType","t":"default_cache_behavior[0].lambda_function_association[].event_type","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.LambdaFunctionAssociations[].LambdaFunctionARN","t":"default_cache_behavior[0].lambda_function_association[].lambda_function_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.TargetOriginId","t":"default_cache_behavior[0].target_origin_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.ViewerProtocolPolicy","t":"default_cache_behavior[0].viewer_protocol_policy","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.ResponseHeadersPolicyId","t":"default_cache_behavior[0].response_headers_policy_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.RealtimeLogConfigArn","t":"default_cache_behavior[0].realtime_log_config_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.FieldLevelEncryptionId","t":"default_cache_behavior[0].field_level_encryption_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.OriginRequestPolicyId","t":"default_cache_behavior[0].origin_request_policy_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.CachePolicyId","t":"default_cache_behavior[0].cache_policy_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].CustomOriginConfig.OriginReadTimeout","t":"origin[].custom_origin_config[0].origin_read_timeout","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].CustomOriginConfig.HTTPSPort","t":"origin[].custom_origin_config[0].http_port","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].CustomOriginConfig.OriginKeepaliveTimeout","t":"origin[].custom_origin_config[0].origin_keepalive_timeout","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].CustomOriginConfig.OriginSSLProtocols","t":"origin[].custom_origin_config[0].origin_ssl_protocols","ck":"slist","tk":"set","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].CustomOriginConfig.OriginProtocolPolicy","t":"origin[].custom_origin_config[0].origin_protocol_policy","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].CustomOriginConfig.IpAddressType","t":"origin[].custom_origin_config[0].ip_address_type","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].CustomOriginConfig.OriginMtlsConfig.ClientCertificateArn","t":"origin[].custom_origin_config[0].origin_mtls_config[0].client_certificate_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].CustomOriginConfig.HTTPPort","t":"origin[].custom_origin_config[0].https_port","ck":"integer","tk":"number","how":"sub-tokens"},
+   {"c":"DistributionConfig.Origins[].ConnectionTimeout","t":"origin[].connection_timeout","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].OriginAccessControlId","t":"origin[].origin_access_control_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].ConnectionAttempts","t":"origin[].connection_attempts","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].DomainName","t":"origin[].domain_name","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].OriginShield.OriginShieldRegion","t":"origin[].origin_shield[0].origin_shield_region","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].OriginShield.Enabled","t":"origin[].origin_shield[0].enabled","ck":"boolean","tk":"bool","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].OriginPath","t":"origin[].origin_path","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].Id","t":"origin[].id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].VpcOriginConfig.OriginReadTimeout","t":"origin[].vpc_origin_config[0].origin_read_timeout","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].VpcOriginConfig.VpcOriginId","t":"origin[].vpc_origin_config[0].vpc_origin_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].VpcOriginConfig.OriginKeepaliveTimeout","t":"origin[].vpc_origin_config[0].origin_keepalive_timeout","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].ResponseCompletionTimeout","t":"origin[].response_completion_timeout","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.Origins[].OriginCustomHeaders[].HeaderValue","t":"origin[].custom_header[].header_value","ck":"string","tk":"string","how":"sub-stripped"},
+   {"c":"DistributionConfig.Origins[].OriginCustomHeaders[].HeaderName","t":"origin[].custom_header[].header_name","ck":"string","tk":"string","how":"sub-stripped"},
+   {"c":"DistributionConfig.ViewerCertificate.SslSupportMethod","t":"viewer_certificate[0].ssl_support_method","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.ViewerCertificate.MinimumProtocolVersion","t":"viewer_certificate[0].minimum_protocol_version","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.ViewerCertificate.AcmCertificateArn","t":"viewer_certificate[0].acm_certificate_arn","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Comment","t":"comment","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.DefaultRootObject","t":"default_root_object","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CustomErrorResponses[].ResponseCode","t":"custom_error_response[].response_code","ck":"integer","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.CustomErrorResponses[].ErrorCachingMinTTL","t":"custom_error_response[].error_caching_min_ttl","ck":"number","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.CustomErrorResponses[].ErrorCode","t":"custom_error_response[].error_code","ck":"integer","tk":"number","how":"sub-exact"},
+   {"c":"DistributionConfig.CustomErrorResponses[].ResponsePagePath","t":"custom_error_response[].response_page_path","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.WebACLId","t":"web_acl_id","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.HttpVersion","t":"http_version","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.Restrictions.GeoRestriction.RestrictionType","t":"restrictions[0].geo_restriction[0].restriction_type","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"DistributionConfig.TenantConfig.ParameterDefinitions[].Name","t":"tenant_config[0].parameter_definition[].name","ck":"string","tk":"string","how":"sub-exact"},
+   {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
+   {"c":"DistributionConfig.Enabled","t":"enabled","how":"manual"},
+   {"c":"DistributionConfig.ViewerCertificate.CloudFrontDefaultCertificate","t":"viewer_certificate[0].cloudfront_default_certificate","how":"manual"},
+   {"c":"DistributionConfig.OriginGroups.Quantity","t":"origin_group","ck":"count","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.OriginGroups.Items[].FailoverCriteria.StatusCodes.Quantity","t":"origin_group[].failover_criteria[0].status_codes","ck":"count","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.OriginGroups.Items[].FailoverCriteria.StatusCodes.Items","t":"origin_group[].failover_criteria[0].status_codes","ck":"slist","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.OriginGroups.Items[].Members.Quantity","t":"origin_group[].member","ck":"count","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.OriginGroups.Items[].Members.Items[].OriginId","t":"origin_group[].member[].origin_id","how":"manual"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.AllowedMethods","t":"default_cache_behavior[0].allowed_methods[0].items","ck":"slist","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.CachedMethods","t":"default_cache_behavior[0].allowed_methods[0].cached_methods","ck":"slist","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.DefaultCacheBehavior.TrustedKeyGroups","t":"default_cache_behavior[0].trusted_key_groups[0].items","ck":"slist","tk":"list","how":"manual"},
+   {"c":"DistributionConfig.CacheBehaviors[].AllowedMethods","t":"cache_behavior[].allowed_methods[0].items","ck":"slist","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.CacheBehaviors[].CachedMethods","t":"cache_behavior[].allowed_methods[0].cached_methods","ck":"slist","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.CacheBehaviors[].TrustedKeyGroups","t":"cache_behavior[].trusted_key_groups[0].items","ck":"slist","tk":"list","how":"manual"},
+   {"c":"DistributionConfig.Restrictions.GeoRestriction.Locations","t":"restrictions[0].geo_restriction[0].items","ck":"slist","tk":"set","how":"manual"},
+   {"c":"DistributionConfig.OriginGroups.Items[].Id","t":"origin_group[].id","how":"manual"}
  ]}
 }

@@ -12,6 +12,14 @@
 #   beside       An argument that is a resource of its own in CloudFormation. self is its property that names the parent
 #   gather       A type that stands for all the resources of another type with the same value in the property by
 #   drop         Matches of the automatic mapping that are wrong
+#
+# In merge, into puts the separate resource into a list that the parent has itself, and take says what of it goes there.
+#
+# aws_x: { same: aws_y } is another name of the same resource.
+# AWS::X@aws_y is another resource that makes the same thing. It takes over what is written for AWS::X where it has the attributes
+#   only         The values that make a resource one of this kind. true means any value
+#   spread       Attributes where each value is a resource of its own in CloudFormation
+#   skip         Rules that do not fit this resource, with the reason
 AWS::APS::AnomalyDetector:
   attributes:
     - to: Labels
@@ -28,6 +36,8 @@ AWS::APS::Workspace:
         - Value
     - WorkspaceConfiguration.LimitsPerLabelSets[].Limits.MaxSeries <- +conf[0].limits_per_label_set[].limits[0].max_series
     - WorkspaceConfiguration.RetentionPeriodInDays <- +conf[0].retention_period_in_days
+    - QueryLoggingConfiguration.Destinations[].CloudWatchLogs.LogGroupArn <- +qlog[0].destination[].cloudwatch_logs[0].log_group_arn
+    - QueryLoggingConfiguration.Destinations[].Filters.QspThreshold <- +qlog[0].destination[].filters[0].qsp_threshold
   merge:
     - resource: aws_prometheus_alert_manager_definition
       link: workspace_id
@@ -36,6 +46,10 @@ AWS::APS::Workspace:
     - resource: aws_prometheus_workspace_configuration
       link: workspace_id
       as: conf
+      one: true
+    - resource: aws_prometheus_query_logging_configuration
+      link: workspace_id
+      as: qlog
       one: true
 AWS::AmazonMQ::Broker:
   resource: aws_mq_broker
@@ -182,6 +196,10 @@ AWS::AutoScaling::AutoScalingGroup:
     - resource: aws_autoscaling_notification
       link: group_names
       as: ntf
+    - resource: aws_autoscaling_group_tag
+      link: autoscaling_group_name
+      into: tag
+      take: tag[0]
 AWS::AutoScaling::ScalingPolicy:
   branches:
     - PredictiveScalingConfiguration.MetricSpecifications[0] <- predictive_scaling_configuration[0].metric_specification[0]
@@ -393,8 +411,17 @@ AWS::CloudFormation::StackSet:
     - to: StackInstancesGroup[].DeploymentTargets.OrganizationalUnitIds
       from: +inst[].deployment_targets[0].organizational_unit_ids
       as: set -> slist
+    - to: StackInstancesGroup[].Regions
+      from: +inst[].stack_set_instance_region
+      as: string -> slist
+    - to: StackInstancesGroup[].DeploymentTargets.Accounts
+      from: +inst[].account_id
+      as: string -> slist
   merge:
     - resource: aws_cloudformation_stack_instances
+      link: stack_set_name
+      as: inst
+    - resource: aws_cloudformation_stack_set_instance
       link: stack_set_name
       as: inst
 AWS::CloudFront::CachePolicy:
@@ -786,6 +813,13 @@ AWS::EC2::NetworkInterface:
     - PrivateIpAddress <- private_ip
 AWS::EC2::PrefixList:
   resource: aws_ec2_managed_prefix_list
+  merge:
+    - resource: aws_ec2_managed_prefix_list_entry
+      link: prefix_list_id
+      into: entry
+      take:
+        cidr: cidr
+        description: description
 AWS::EC2::Route:
   resource: aws_route
 AWS::EC2::RouteTable:
@@ -824,6 +858,15 @@ AWS::EC2::VPCCidrBlock:
   resource: aws_vpc_ipv4_cidr_block_association
 AWS::EC2::VPCEndpoint:
   resource: aws_vpc_endpoint
+  merge:
+    - resource: aws_vpc_endpoint_route_table_association
+      link: vpc_endpoint_id
+      into: route_table_ids
+      take: route_table_id
+    - resource: aws_vpc_endpoint_subnet_association
+      link: vpc_endpoint_id
+      into: subnet_ids
+      take: subnet_id
 AWS::EC2::VPCGatewayAttachment:
   resource: aws_internet_gateway_attachment
 AWS::EC2::VPNConnection:
@@ -1318,6 +1361,14 @@ AWS::Grafana::Workspace:
     - to: OrganizationalUnits
       from: organizational_units
       as: list -> slist
+    - SamlConfiguration.IdpMetadata.Url <- +saml[0].idp_metadata_url
+    - SamlConfiguration.IdpMetadata.Xml <- +saml[0].idp_metadata_xml
+    - SamlConfiguration.LoginValidityDuration <- +saml[0].login_validity_duration
+  merge:
+    - resource: aws_grafana_workspace_saml_configuration
+      link: workspace_id
+      as: saml
+      one: true
 AWS::IAM::ManagedPolicy:
   attributes:
     - to: PolicyDocument
@@ -1344,6 +1395,15 @@ AWS::IAM::Role:
       from: inline_policy[].policy
       as: string -> whole:json
     - Policies[].PolicyName <- inline_policy[].name
+  merge:
+    - resource: aws_iam_role_policy_attachment
+      link: role
+      into: managed_policy_arns
+      take: policy_arn
+    - resource: aws_iam_policy_attachment
+      link: roles
+      into: managed_policy_arns
+      take: policy_arn
 AWS::IAM::UserPolicy:
   attributes:
     - UserName <- user
@@ -1785,12 +1845,22 @@ AWS::OpenSearchService::Domain:
     - LogPublishingOptions[].Enabled <- log_publishing_options[].enabled
     - EncryptionAtRestOptions.Enabled <- encrypt_at_rest[0].enabled
     - EncryptionAtRestOptions.KmsKeyId <- encrypt_at_rest[0].kms_key_id
+    - to: AccessPolicies
+      from: access_policies
+      as: string -> json
+    - to: AccessPolicies
+      from: +pol[0].access_policies
+      as: string -> json
   keyed:
     - LogPublishingOptions <- log_publishing_options[].log_type
   merge:
     - resource: aws_opensearch_domain_saml_options
       link: domain_name
       as: saml
+      one: true
+    - resource: aws_opensearch_domain_policy
+      link: domain_name
+      as: pol
       one: true
 AWS::Pipes::Pipe:
   branches:
@@ -1864,6 +1934,12 @@ AWS::Route53::HostedZone:
       link: zone_id
       as: ql
       one: true
+    - resource: aws_route53_zone_association
+      link: zone_id
+      into: vpc
+      take:
+        vpc_id: vpc_id
+        vpc_region: vpc_region
 AWS::Route53::QueryLoggingConfig:
   resource: aws_route53_query_log
   attributes:
@@ -2305,9 +2381,242 @@ AWS::WAFv2::WebACL:
   keyed:
     - CustomResponseBodies <- custom_response_body[].key
   code: waf
+  merge:
+    - resource: aws_wafv2_web_acl_rule
+      link: web_acl_arn
+      into: rule
+      take:
+        name: name
+        priority: priority
+        action: action
+        override_action: override_action
+        statement: statement
+        visibility_config: visibility_config
+        rule_label: rule_label
+        captcha_config: captcha_config
+        challenge_config: challenge_config
 AWS::XRay::SamplingRule:
   attributes:
     - SamplingRule.RuleName <- rule_name
     - to: SamplingRule.Attributes
       from: attributes
       as: map -> map
+AWS::IAM::User:
+  attributes:
+    - ManagedPolicyArns[] <- +att[].policy_arn
+  merge:
+    - resource: aws_iam_user_policy_attachment
+      link: user
+      as: att
+    - resource: aws_iam_policy_attachment
+      link: users
+      as: att
+AWS::IAM::Group:
+  attributes:
+    - ManagedPolicyArns[] <- +att[].policy_arn
+  merge:
+    - resource: aws_iam_group_policy_attachment
+      link: group
+      as: att
+    - resource: aws_iam_policy_attachment
+      link: groups
+      as: att
+AWS::ElastiCache::UserGroup:
+  merge:
+    - resource: aws_elasticache_user_group_association
+      link: user_group_id
+      into: user_ids
+      take: user_id
+AWS::ApiGateway::RestApi:
+  attributes:
+    - to: Policy
+      from: policy
+      as: string -> json
+    - to: Policy
+      from: +pol[0].policy
+      as: string -> json
+    - to: Body
+      from: body
+      as: string -> json
+    - to: Body
+      from: +put[0].body
+      as: string -> json
+  merge:
+    - resource: aws_api_gateway_rest_api_policy
+      link: rest_api_id
+      as: pol
+      one: true
+    - resource: aws_api_gateway_rest_api_put
+      link: rest_api_id
+      as: put
+      one: true
+AWS::SQS::Queue:
+  merge:
+    - resource: aws_sqs_queue_redrive_policy
+      link: queue_url
+      as: dlq
+      one: true
+    - resource: aws_sqs_queue_redrive_allow_policy
+      link: queue_url
+      as: allow
+      one: true
+  attributes:
+    - to: RedrivePolicy
+      from: redrive_policy
+      as: string -> json
+    - to: RedrivePolicy
+      from: +dlq[0].redrive_policy
+      as: string -> json
+    - to: RedriveAllowPolicy
+      from: redrive_allow_policy
+      as: string -> json
+    - to: RedriveAllowPolicy
+      from: +allow[0].redrive_allow_policy
+      as: string -> json
+AWS::IAM::Role@aws_iam_role_policy_attachment:
+  attributes:
+    - ManagedPolicyArns[0] <- policy_arn
+AWS::IAM::User@aws_iam_user_policy_attachment:
+  attributes:
+    - ManagedPolicyArns[0] <- policy_arn
+AWS::IAM::Group@aws_iam_group_policy_attachment:
+  attributes:
+    - ManagedPolicyArns[0] <- policy_arn
+AWS::IAM::Role@aws_iam_policy_attachment:
+  drop:
+    - RoleName
+  only:
+    roles: true
+  attributes:
+    - ManagedPolicyArns[0] <- policy_arn
+AWS::IAM::User@aws_iam_policy_attachment:
+  drop:
+    - UserName
+    - Groups
+  only:
+    users: true
+  attributes:
+    - ManagedPolicyArns[0] <- policy_arn
+AWS::IAM::Group@aws_iam_policy_attachment:
+  drop:
+    - GroupName
+  only:
+    groups: true
+  attributes:
+    - ManagedPolicyArns[0] <- policy_arn
+AWS::SQS::Queue@aws_sqs_queue_redrive_policy: {}
+AWS::SQS::Queue@aws_sqs_queue_redrive_allow_policy: {}
+AWS::RDS::DBInstance@aws_rds_cluster_instance:
+  attributes:
+    - DBClusterIdentifier <- cluster_identifier
+AWS::EC2::SecurityGroup@aws_default_security_group:
+  code: sg
+AWS::EC2::Subnet@aws_default_subnet: {}
+AWS::EC2::Instance@aws_spot_instance_request: {}
+AWS::EC2::SecurityGroupIngress@aws_security_group_rule:
+  only:
+    type: ingress
+  spread: [cidr_blocks, ipv6_cidr_blocks, prefix_list_ids, source_security_group_id, self]
+  attributes:
+    - IpProtocol <- protocol
+    - GroupId <- security_group_id
+    - CidrIp <- cidr_blocks[0]
+    - CidrIpv6 <- ipv6_cidr_blocks[0]
+    - SourcePrefixListId <- prefix_list_ids[0]
+    - SourceSecurityGroupId <- source_security_group_id
+    - to: SourceSecurityGroupId
+      from: self
+      map:
+        "true": self
+AWS::EC2::SecurityGroupEgress@aws_security_group_rule:
+  only:
+    type: egress
+  spread: [cidr_blocks, ipv6_cidr_blocks, prefix_list_ids, source_security_group_id, self]
+  attributes:
+    - IpProtocol <- protocol
+    - GroupId <- security_group_id
+    - CidrIp <- cidr_blocks[0]
+    - CidrIpv6 <- ipv6_cidr_blocks[0]
+    - DestinationPrefixListId <- prefix_list_ids[0]
+    - DestinationSecurityGroupId <- source_security_group_id
+    - to: DestinationSecurityGroupId
+      from: self
+      map:
+        "true": self
+AWS::SES::EmailIdentity@aws_ses_domain_identity:
+  attributes:
+    - EmailIdentity <- domain
+    - MailFromAttributes.MailFromDomain <- +mf[0].mail_from_domain
+    - MailFromAttributes.BehaviorOnMxFailure <- +mf[0].behavior_on_mx_failure
+  merge:
+    - resource: aws_ses_domain_mail_from
+      link: domain
+      as: mf
+      one: true
+AWS::SES::ConfigurationSetEventDestination@aws_ses_event_destination:
+  attributes:
+    - EventDestination.Name <- name
+    - EventDestination.Enabled <- enabled
+    - to: EventDestination.MatchingEventTypes
+      from: matching_types
+      as: set -> slist
+    - EventDestination.CloudWatchDestination.DimensionConfigurations[].DimensionName <- cloudwatch_destination[].dimension_name
+    - EventDestination.CloudWatchDestination.DimensionConfigurations[].DimensionValueSource <- cloudwatch_destination[].value_source
+    - EventDestination.CloudWatchDestination.DimensionConfigurations[].DefaultDimensionValue <- cloudwatch_destination[].default_value
+    - EventDestination.KinesisFirehoseDestination.IAMRoleARN <- kinesis_destination[0].role_arn
+    - EventDestination.KinesisFirehoseDestination.DeliveryStreamARN <- kinesis_destination[0].stream_arn
+    - EventDestination.SnsDestination.TopicARN <- sns_destination[0].topic_arn
+AWS::MSK::BatchScramSecret@aws_msk_single_scram_secret_association:
+  attributes:
+    - SecretArnList[0] <- secret_arn
+AWS::DMS::Endpoint@aws_dms_s3_endpoint:
+  when:
+    EngineName: s3
+  branches:
+    - "S3Settings <- "
+  attributes:
+    - EndpointIdentifier <- endpoint_id
+    - EndpointType <- endpoint_type
+    - SslMode <- ssl_mode
+    - CertificateArn <- certificate_arn
+    - KmsKeyId <- kms_key_arn
+AWS::CloudFront::Distribution@aws_cloudfront_multitenant_distribution:
+  when:
+    DistributionConfig.ConnectionMode: tenant-only
+  branches:
+    - DistributionConfig.CacheBehaviors[] <- cache_behavior[]
+  attributes:
+    - to: DistributionConfig.DefaultCacheBehavior.AllowedMethods
+      from: default_cache_behavior[0].allowed_methods[0].items
+      as: set -> slist
+    - to: DistributionConfig.DefaultCacheBehavior.CachedMethods
+      from: default_cache_behavior[0].allowed_methods[0].cached_methods
+      as: set -> slist
+    - to: DistributionConfig.DefaultCacheBehavior.TrustedKeyGroups
+      from: default_cache_behavior[0].trusted_key_groups[0].items
+      as: list -> slist
+    - to: DistributionConfig.CacheBehaviors[].AllowedMethods
+      from: cache_behavior[].allowed_methods[0].items
+      as: set -> slist
+    - to: DistributionConfig.CacheBehaviors[].CachedMethods
+      from: cache_behavior[].allowed_methods[0].cached_methods
+      as: set -> slist
+    - to: DistributionConfig.CacheBehaviors[].TrustedKeyGroups
+      from: cache_behavior[].trusted_key_groups[0].items
+      as: list -> slist
+    - to: DistributionConfig.Restrictions.GeoRestriction.Locations
+      from: restrictions[0].geo_restriction[0].items
+      as: set -> slist
+    - DistributionConfig.OriginGroups.Items[].Id <- origin_group[].id
+aws_alb:
+  same: aws_lb
+aws_alb_listener:
+  same: aws_lb_listener
+aws_alb_listener_certificate:
+  same: aws_lb_listener_certificate
+aws_alb_listener_rule:
+  same: aws_lb_listener_rule
+aws_alb_target_group:
+  same: aws_lb_target_group
+aws_alb_target_group_attachment:
+  same: aws_lb_target_group_attachment

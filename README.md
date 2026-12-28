@@ -196,6 +196,7 @@ data/data.json.gz        rules and mapping, embedded in the binary (generated)
 mapping/auto.json        attribute mapping derived from the two schemas (generated)
 mapping/overrides.yaml   what the generator cannot decide
 mapping/usable.txt       rules that survive the round trip through the mapping (generated)
+mapping/others.json      rules of that list that do not fit a resource that only makes the same thing as another (generated)
 mapping/exceptions.yaml  corrections to that list, with reasons
 mapping/provider.json    rules the AWS provider enforces itself, and since which version (generated)
 scripts/                 what generates them

@@ -1,7 +1,7 @@
 //! Runs the rules, and turns the findings back into Terraform names and file lines
 use crate::{
     convert::{self, UNKNOWN},
-    data::data,
+    data::{cfn, data},
     hcl::{self, Tree},
     plan::{self, Maybe, id, native},
     report::{Finding, Report},
@@ -251,6 +251,38 @@ fn blur(v: &mut Value, here: Option<&BTreeSet<String>>, new: &mut impl FnMut() -
         _ => {}
     }
 }
+/// Whether an entry of the mapping is about this resource
+fn fits(m: &Value, r: &plan::Res) -> bool {
+    let only = m["only"].as_object();
+    let written = |(k, v): (&String, &Value)| {
+        r.vals[k] == *v || *v == json!(true) && !convert::empty(&r.vals[k])
+    };
+    only.is_none_or(|o| o.iter().all(written))
+}
+/// What each of the resources says that CloudFormation needs for this one, and the value of a list that it is about
+fn parts(m: &Value, vals: &Value) -> Vec<(Value, Option<(String, usize)>)> {
+    let Some(lists) = m["spread"].as_array() else {
+        return vec![(vals.clone(), None)];
+    };
+    let mut rest = vals.clone();
+    let mut each = vec![];
+    for k in lists.iter().filter_map(Value::as_str) {
+        match rest.as_object_mut().and_then(|o| o.remove(k)) {
+            Some(Value::Array(l)) => {
+                each.extend(l.into_iter().enumerate().map(|(n, v)| (k, json!([v]), n)))
+            }
+            Some(v) if !convert::empty(&v) && v != json!(false) => each.push((k, v, 0)),
+            _ => {}
+        }
+    }
+    each.into_iter()
+        .map(|(k, v, n)| {
+            let mut one = rest.clone();
+            one[k] = v;
+            (one, Some((k.to_string(), n)))
+        })
+        .collect()
+}
 /// The resources that one refers to or that refer to it, and those that share such a resource with it
 fn near_by<'a>(props: &'a BTreeMap<String, BTreeSet<String>>, l: &str) -> BTreeSet<&'a str> {
     let hop = |from: &BTreeSet<&'a str>| {
@@ -341,10 +373,16 @@ fn rename(
         let Some(l) = c.get(1) else {
             return c[0].to_string();
         };
+        // In several places it may still have the same name
         let one = |s: Option<&BTreeSet<String>>| {
-            s.filter(|s| s.len() == 1)
-                .and_then(|s| s.first().cloned())
-                .filter(|s| !s.is_empty())
+            let s = s?;
+            let last: BTreeSet<&str> = s.iter().filter_map(|t| t.rsplit('.').next()).collect();
+            let t = match (s.len(), last.first()) {
+                (1, _) => s.first()?.as_str(),
+                (_, Some(t)) if last.len() == 1 => t,
+                _ => return None,
+            };
+            (!t.is_empty()).then(|| t.to_string())
         };
         // Names that are also English words (such as Memory) stay as they are when they are one word in lower case after the first letter
         if c[0].contains('.')
@@ -469,7 +507,10 @@ fn pass(
     }
     struct Info {
         i: usize,
+        /// Its entry in the mapping
         ct: Option<String>,
+        /// Of a list where each value is a resource of its own: the name, and which one this is
+        nth: Option<(String, usize)>,
         src: BTreeMap<String, String>,
         props: Value,
         miss: Vec<String>,
@@ -506,7 +547,7 @@ fn pass(
         let doc = docs.entry(here).or_default();
         names.insert(id(i), r.addr.to_string());
         names.insert(native(i), r.addr.to_string());
-        let raw: Map<String, Value> = r
+        let mut raw: Map<String, Value> = r
             .vals
             .as_object()
             .unwrap()
@@ -514,6 +555,15 @@ fn pass(
             .filter(|(k, _)| !k.starts_with('+'))
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
+        // Only what it says itself
+        for g in r.grown.iter().rev() {
+            if let Some(l) = raw.get_mut(&g.list).and_then(Value::as_array_mut) {
+                l.truncate(g.at);
+                if l.is_empty() {
+                    raw.remove(&g.list);
+                }
+            }
+        }
         doc.insert(native(i), json!({"Type": r.ty, "Properties": raw}));
         types.insert(r.ty.into());
         info.insert(
@@ -521,6 +571,7 @@ fn pass(
             Info {
                 i,
                 ct: None,
+                nth: None,
                 src: BTreeMap::new(),
                 props: Value::Null,
                 miss: vec![],
@@ -531,7 +582,9 @@ fn pass(
             },
         );
         let best = inv.get(r.ty).and_then(|l| {
-            l.iter().max_by_key(|c| {
+            // What went into another resource is judged there
+            let fits = |c: &&&str| fits(&d.map[**c], r) && !(r.merged && c.contains('@'));
+            l.iter().filter(fits).max_by_key(|c| {
                 (
                     d.map[**c]["manual"] == json!(true),
                     d.map[**c]["pairs"].as_array().unwrap().len(),
@@ -540,7 +593,7 @@ fn pass(
         });
         let Some(ct) = best else {
             if !child.contains_key(r.ty) {
-                rep.no_rules.insert(r.ty.into());
+                rep.no_rules.insert(r.raw.into());
             }
             continue;
         };
@@ -551,7 +604,11 @@ fn pass(
             convert::walk(&r.vals, &at, &mut vec![], true, &mut there);
             !there.is_empty()
         });
-        for (n, ct) in std::iter::once(ct).chain(more).enumerate() {
+        let first = parts(&d.map[*ct], &r.vals)
+            .into_iter()
+            .map(|(vals, nth)| (ct, vals, nth));
+        let more = more.map(|ct| (ct, r.vals.clone(), None));
+        for (n, (ct, vals, nth)) in first.chain(more).enumerate() {
             let own = if n == 0 {
                 id(i)
             } else {
@@ -559,8 +616,8 @@ fn pass(
             };
             names.insert(own.clone(), r.addr.to_string());
             let m = &d.map[*ct];
-            let o = convert::to_cfn(m, &r.vals, &id(i));
-            let mut miss = missing(m, &r.vals, r.cfg);
+            let o = convert::to_cfn(m, &vals, &id(i));
+            let mut miss = missing(m, &vals, r.cfg);
             miss.retain(|x| !r.defaults.contains(x));
             if !o.unk.is_empty() && n == 0 {
                 rep.opaque.push((r.addr.into(), o.unk.clone()))
@@ -586,17 +643,18 @@ fn pass(
                 });
                 miss.extend(l)
             }
-            types.insert(ct.to_string());
+            types.insert(cfn(ct).to_string());
             let after: Vec<String> = r.after.iter().map(|i| id(*i)).collect();
             doc.insert(
                 own.clone(),
-                json!({"Type": ct, "Properties": o.props, "DependsOn": after}),
+                json!({"Type": cfn(ct), "Properties": o.props, "DependsOn": after}),
             );
             info.insert(
                 own,
                 Info {
                     i,
                     ct: Some(ct.to_string()),
+                    nth,
                     src: o.src,
                     props: o.props,
                     miss,
@@ -638,6 +696,7 @@ fn pass(
                     Info {
                         i: first.i,
                         ct: Some(ct.clone()),
+                        nth: None,
                         src: BTreeMap::new(),
                         props: props.clone(),
                         miss: vec![],
@@ -774,6 +833,14 @@ fn pass(
                 pp = l.next().unwrap_or("");
                 inf = &info[all.get(n.unwrap_or(0)).unwrap_or(&all[0])];
             }
+            // It does not fit a resource that only makes the same thing
+            let skip = inf.ct.as_ref().map(|c| &d.map[c]["skip"]);
+            if skip.is_some_and(|l| {
+                l.as_array()
+                    .is_some_and(|l| l.contains(&json!(x.rule_id.as_str())))
+            }) {
+                continue;
+            }
             // It judges a value that is not known yet
             if x.message.contains(UNKNOWN) {
                 continue;
@@ -783,7 +850,7 @@ fn pass(
                 let several = reads.iter().filter(|w| w.starts_with("AWS::")).count() > 1;
                 let blind = |y: &Info| {
                     (y.opaque || !reads.is_disjoint(&y.blank))
-                        && y.ct.as_ref().is_some_and(|t| reads.contains(t))
+                        && y.ct.as_ref().is_some_and(|t| reads.contains(cfn(t)))
                 };
                 // The finding is about the resource as a whole, so something may be missing that is only unknown
                 let gone = pp.is_empty()
@@ -869,6 +936,18 @@ fn pass(
                     .map(|x| x.1.to_string())
                     .unwrap_or_default()
             }
+            // An item of the list that came from a separate resource
+            let n = nums.first().copied();
+            if let Some(g) = rs[inf.i]
+                .grown
+                .iter()
+                .find(|g| g.list == top && Some(g.at) == n)
+            {
+                own = g.kid;
+                nums.remove(0);
+                let rest = t.split_once('.').map(|x| x.1.to_string());
+                t = g.from.clone().or(rest).unwrap_or_default();
+            }
             // It says that something is missing, but it is there and only not known until apply
             if inf.unk.contains(&t) {
                 continue;
@@ -879,7 +958,7 @@ fn pass(
                 continue;
             }
             let mut it = nums.iter().copied();
-            let at: Vec<(String, Option<usize>)> = if t.is_empty() {
+            let mut at: Vec<(String, Option<usize>)> = if t.is_empty() {
                 vec![]
             } else {
                 convert::segs(&t)
@@ -894,13 +973,18 @@ fn pass(
                     })
                     .collect()
             };
+            if let (Some((list, n)), Some(at)) = (&inf.nth, at.first_mut())
+                && at.0 == *list
+            {
+                at.1 = Some(*n);
+            }
             let r = &rs[own];
             let leaf = if whole {
                 ps.iter().rev().copied().find(|s| word(s))
             } else {
                 None
             };
-            let source = tree.resource(&r.mkey, r.ty, r.name);
+            let source = tree.resource(&r.mkey, r.raw, r.name);
             let (file, line) = source
                 .map(|(f, b)| {
                     (
