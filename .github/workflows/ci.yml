@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always
+      # Takes most of the build and changes nothing that the tests see. A release is still built with it
+      CARGO_PROFILE_RELEASE_LTO: 'off'
       # Never connects to the real AWS
       AWS_EC2_METADATA_DISABLED: 'true'
     defaults:

@@ -210,6 +210,8 @@ $ cargo test                        # compares the output for tests/fixtures/*; 
 $ tests/plan-fixtures.sh            # rebuilds the plans (needs terraform, not AWS)
 ```
 
+With `CARGO_PROFILE_RELEASE_LTO=off`, a release build after a change takes about 10 seconds instead of a minute. CI does the same.
+
 `tests/fixtures/reject` holds 15 settings that we applied to a real account; AWS rejected all 15. `accept` holds the corrected
 versions, which were all created.
 
