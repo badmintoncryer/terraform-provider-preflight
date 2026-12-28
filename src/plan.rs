@@ -1,6 +1,6 @@
 //! Extracts from the plan JSON only the values that the user wrote
 use crate::{
-    convert::{is_fn, unknown},
+    convert::{empty, is_fn, unknown},
     data::Data,
     hcl::{self, Index, Tree},
 };
@@ -328,6 +328,25 @@ fn sent(ty: &str, vals: &mut Value) {
         _ => {}
     }
 }
+/// A plan does not show what is written to x_wo. It takes the place of x
+fn write_only(vals: &mut Value, written: &Value) {
+    let Some(vals) = vals.as_object_mut() else {
+        return;
+    };
+    for (k, e) in written.as_object().into_iter().flatten() {
+        if let Some(x) = k.strip_suffix("_wo") {
+            let v = vals.entry(x).or_insert(Value::Null);
+            if empty(v) {
+                *v = unknown();
+            }
+        } else if let (Some(l), Some(e)) = (vals.get_mut(k), e.as_array())
+            && let Some(l) = l.as_array_mut()
+            && l.len() == e.len()
+        {
+            l.iter_mut().zip(e).for_each(|(v, e)| write_only(v, e));
+        }
+    }
+}
 pub fn id(i: usize) -> String {
     format!("Tf{i}Res")
 }
@@ -518,6 +537,9 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Ve
             (&r.module, &ix(r.rc)),
         );
         sent(r.ty, &mut r.vals);
+        if let Some(c) = r.cfg {
+            write_only(&mut r.vals, &c["expressions"]);
+        }
         r.vague = cx.vague.take();
         r.defaults = cx.defaults.take();
         let mut names = BTreeSet::new();

@@ -113,7 +113,15 @@ fn missing_in(m: &Value, vals: &Value, cfg: Option<&Value>, at: &str) -> Vec<Str
                 && known.iter().any(|t| t.starts_with(&format!("{q}.")))
             {
                 for y in x.as_array().unwrap() {
-                    go(y, &q, known, ig, f, out)
+                    go(y, &q, known, ig, f, out);
+                    // A block may say something by being there, and the mapping only has what is deeper in it
+                    let leaf = |t: &String| {
+                        t.strip_prefix(&format!("{q}."))
+                            .is_some_and(|l| !l.contains('.'))
+                    };
+                    if hollow(y) && !known.iter().any(leaf) {
+                        out.insert(q.clone());
+                    }
                 }
                 continue;
             }
@@ -133,6 +141,14 @@ fn missing_in(m: &Value, vals: &Value, cfg: Option<&Value>, at: &str) -> Vec<Str
         }
     }
     out.into_iter().collect()
+}
+/// Whether nothing at all is written in a block or in the blocks in it
+fn hollow(v: &Value) -> bool {
+    match v {
+        Value::Object(o) => o.values().all(hollow),
+        Value::Array(a) => a.iter().all(hollow),
+        v => convert::empty(v),
+    }
 }
 /// The logical ids that a value refers to
 fn refs(v: &Value, out: &mut BTreeSet<String>) {
@@ -168,6 +184,8 @@ fn fine<'a>(
             let zone = v["availability_zone"].as_str().unwrap_or("");
             zone.split('-').count() > 4 || !v["outpost_arn"].is_null()
         }),
+        // With the block, it is another call that turns on MFA, and it is not confirmed that this one fails
+        "pf-cognito-mfa-sms-config" => own["software_token_mfa_configuration"][0].is_object(),
         // Only a public zone cannot be a top-level domain
         "pf-route53-hostedzone-name-tld" => own["vpc"].is_array(),
         // The older form of the EC2 actions, which PutMetricAlarm still documents
@@ -366,6 +384,12 @@ fn wording(s: &str) -> String {
             ),
             (r"\b(this|the) stack\b", "$1 configuration"),
             (r"\bthis template\b", "this configuration"),
+            (r"\bCloudFormation (may create|generates)\b", "Terraform $1"),
+            (
+                r"\b[Aa]dd DependsOn for\b",
+                "Refer to it, or add depends_on for",
+            ),
+            (r"([ (])DependsOn it\b", "${1}depends_on it"),
         ]
         .map(|(re, to)| (Regex::new(re).unwrap(), to))
         .into()

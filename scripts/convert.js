@@ -361,6 +361,10 @@ const F = {
   // Keys and types of the columns are in separate blocks
   keyspaces: {
     c(v, p) {
+      // The mode and the units are in one block here
+      const mode = p.BillingMode;
+      if (mode?.ProvisionedThroughput && !Object.keys(mode.ProvisionedThroughput).length)
+        delete mode.ProvisionedThroughput;
       const s = v.schema_definition?.[0];
       if (!Array.isArray(s?.column)) return;
       const names = (l) => (l || []).map((x) => x.name);

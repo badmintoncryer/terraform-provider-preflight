@@ -256,6 +256,12 @@ fn s3notif(v: &Value, p: &mut Value, src: &mut Src) {
 }
 /// Keys and types of the columns are in separate blocks
 fn keyspaces(v: &Value, p: &mut Value, src: &mut Src) {
+    // The mode and the units are in one block here
+    if let Some(mode) = p.get_mut("BillingMode").and_then(Value::as_object_mut)
+        && mode.get("ProvisionedThroughput") == Some(&json!({}))
+    {
+        mode.remove("ProvisionedThroughput");
+    }
     let s = &v["schema_definition"][0];
     if !s["column"].is_array() {
         return;

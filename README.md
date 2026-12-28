@@ -17,7 +17,7 @@ For AWS on Terraform: find out that AWS will reject a setting **before** the old
   then rejects the new one, you are left with neither.
 - **It is already on main.** Part of the change is applied, the rest is not, and the fix has to go through review again.
 
-tf-preflight checks about 2,900 of these limits during `terraform plan` and stops there. It does not catch everything;
+tf-preflight checks about 3,500 of these limits during `terraform plan` and stops there. It does not catch everything;
 see [what it cannot see](#what-it-cannot-see).
 
 ## Use
@@ -90,7 +90,8 @@ upgrade on purpose.
 
 The check runs your `terraform plan` a second time, without the state lock and without refreshing, and applies the rules to the result.
 
-- **It takes time.** In our tests it added about 5 seconds, or 3 when nothing changes. Data sources are read twice, so slow ones add more.
+- **It takes time.** In our tests it added about 5 seconds, or 3 when nothing changes. On the machines of HCP Terraform it added about 25
+  seconds. Data sources are read twice, so slow ones add more.
 - **It never passes silently when it could not check.** The run stops with `Not checked:` and the reason. The usual one is a variable
   typed in at the prompt: use `-var`, a `.tfvars` file or `TF_VAR_<name>`. With `enforce = false` it is a warning.
 - **`-target` leaves the check out.** Terraform skips the data source, so nothing is checked. Destroy plans and `terraform test` are not
@@ -102,7 +103,9 @@ The check runs your `terraform plan` a second time, without the state lock and w
 | Linux, macOS, Windows | Tested on every change, with Terraform |
 | OpenTofu | Tested by hand with 1.13, from a local copy. Not in the OpenTofu registry yet, so `tofu init` does not find it |
 | Atlantis | Not tested on a server. The commands that it runs by default work (`plan -input=false -refresh -out`, then `apply` of that file) |
-| HCP Terraform, Terraform Enterprise | **Not tested** |
+| HCP Terraform, remote execution | Tested by hand on the real service with Terraform 1.17, started from the UI and from a push to GitHub: a rejected setting stops the plan and the apply does not run, a good one passes the plan, and an apply without AWS resources goes through |
+| HCP Terraform, local execution (`cloud` block, only the state is in HCP Terraform) | Not tested on the real service. `plan` and `apply` stop as they should against a stand-in for its API |
+| Terraform Enterprise | **Not tested** |
 
 ## As a command
 

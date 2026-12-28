@@ -23,6 +23,7 @@ off:
   pf-codebuild-sourcecredential-one-per-server-type: The provider replaces the credential that is there
   pf-route53profiles-profileresourceassociation-duplicate-resource: Comes from the resource handler of CloudFormation
   pf-ec2-flow-log-transit-gateway-traffic-type: The provider leaves traffic_type out for a transit gateway
+  pf-lambda-layer-cross-account-needs-permission: Nearly always a public layer, such as Klayers or the AWS SDK for pandas, and a plan does not show who may use a layer
   pf-wafv2-logging-unique: The provider calls PutLoggingConfiguration, which replaces the configuration instead of failing
   pf-dynamodb-global-table-attribute-definitions: The rule for AWS::DynamoDB::Table covers it, as the table is one resource in Terraform
   pf-dynamodb-global-table-lsi-count: Same as above

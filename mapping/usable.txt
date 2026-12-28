@@ -882,6 +882,7 @@ pf-budgets-time-period-order
 pf-budgets-time-unit-supported
 pf-budgets-utilization-limit-100
 pf-budgets-utilization-limit-percentage
+pf-cassandra-billing-provisioned-throughput
 pf-cassandra-column-duplicate-name
 pf-cassandra-column-type-nonfrozen-nested-collection
 pf-cassandra-column-type-syntax
@@ -2295,7 +2296,6 @@ pf-iam-trust-policy-no-resource
 pf-iam-trust-policy-principal-star-string
 pf-iam-trust-policy-service-principal
 pf-iam-trust-policy-service-wildcard
-pf-iam-user-group-inline-policies-total-size
 pf-iot-authorizer-function-region
 pf-iot-authorizer-name-charset
 pf-iot-authorizer-signing-keys
@@ -3157,6 +3157,7 @@ pf-s3-replication-sse-kms-needs-replica-key
 pf-s3-replication-tag-filter-delete-marker
 pf-s3-replication-v1-prefix-overlap
 pf-s3-replication-v1-v2-mixed
+pf-s3-storagelens-bucket-level-needs-account-level
 pf-s3-storagelens-buckets-arn
 pf-s3-storagelens-include-empty
 pf-s3-storagelens-include-exclude-exclusive

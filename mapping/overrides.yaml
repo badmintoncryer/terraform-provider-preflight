@@ -7,6 +7,11 @@
 #   merge        Brings what is a separate resource into its parent. link is the attribute that points at the parent. Written as +<as> on the right
 #   settings     Settings that are a list of Key and Value
 #   code         Shapes that cannot be written one to one. The name of a function in both scripts/convert.js and src/convert.rs
+#   keyed        A map in CloudFormation that is a list of blocks here. The attribute on the right holds the key
+#   when         Properties that have the same value for every resource of this kind
+#   beside       An argument that is a resource of its own in CloudFormation. self is its property that names the parent
+#   gather       A type that stands for all the resources of another type with the same value in the property by
+#   drop         Matches of the automatic mapping that are wrong
 AWS::APS::AnomalyDetector:
   attributes:
     - to: Labels
@@ -103,6 +108,14 @@ AWS::AppSync::DataSource:
     - DynamoDBConfig <- dynamodb_config[0]
   attributes:
     - DynamoDBConfig.AwsRegion <- dynamodb_config[0].region
+    - OpenSearchServiceConfig.AwsRegion <- opensearchservice_config[0].region
+    - OpenSearchServiceConfig.Endpoint <- opensearchservice_config[0].endpoint
+    - ElasticsearchConfig.AwsRegion <- elasticsearch_config[0].region
+    - RelationalDatabaseConfig.RdsHttpEndpointConfig.AwsRegion <- relational_database_config[0].http_endpoint_config[0].region
+    - RelationalDatabaseConfig.RdsHttpEndpointConfig.Schema <- relational_database_config[0].http_endpoint_config[0].schema
+    - RelationalDatabaseConfig.RdsHttpEndpointConfig.DatabaseName <- relational_database_config[0].http_endpoint_config[0].database_name
+    - RelationalDatabaseConfig.RdsHttpEndpointConfig.DbClusterIdentifier <- relational_database_config[0].http_endpoint_config[0].db_cluster_identifier
+    - RelationalDatabaseConfig.RdsHttpEndpointConfig.AwsSecretStoreArn <- relational_database_config[0].http_endpoint_config[0].aws_secret_store_arn
 AWS::AppSync::GraphQLApi:
   attributes:
     - OpenIDConnectConfig.Issuer <- openid_connect_config[0].issuer
@@ -110,6 +123,10 @@ AWS::AppSync::GraphQLApi:
     - OpenIDConnectConfig.AuthTTL <- openid_connect_config[0].auth_ttl
     - OpenIDConnectConfig.IatTTL <- openid_connect_config[0].iat_ttl
     - LogConfig.CloudWatchLogsRoleArn <- log_config[0].cloudwatch_logs_role_arn
+    - AdditionalAuthenticationProviders[].OpenIDConnectConfig.Issuer <- additional_authentication_provider[].openid_connect_config[0].issuer
+    - AdditionalAuthenticationProviders[].OpenIDConnectConfig.ClientId <- additional_authentication_provider[].openid_connect_config[0].client_id
+    - AdditionalAuthenticationProviders[].OpenIDConnectConfig.AuthTTL <- additional_authentication_provider[].openid_connect_config[0].auth_ttl
+    - AdditionalAuthenticationProviders[].OpenIDConnectConfig.IatTTL <- additional_authentication_provider[].openid_connect_config[0].iat_ttl
 AWS::AppSync::GraphQLSchema:
   resource: aws_appsync_graphql_api
   beside: schema
@@ -159,6 +176,8 @@ AWS::AutoScaling::AutoScalingGroup:
     - Tags[].Value <- tag[].value
     - Tags[].PropagateAtLaunch <- tag[].propagate_at_launch
     - NewInstancesProtectedFromScaleIn <- protect_from_scale_in
+    - MixedInstancesPolicy.LaunchTemplate.Overrides[].InstanceRequirements.MemoryGiBPerVCpu.Max <- mixed_instances_policy[0].launch_template[0].override[].instance_requirements[0].memory_gib_per_vcpu[0].max
+    - MixedInstancesPolicy.LaunchTemplate.Overrides[].InstanceRequirements.MemoryGiBPerVCpu.Min <- mixed_instances_policy[0].launch_template[0].override[].instance_requirements[0].memory_gib_per_vcpu[0].min
   merge:
     - resource: aws_autoscaling_notification
       link: group_names
@@ -254,6 +273,12 @@ AWS::Bedrock::Flow:
     - to: Definition.Nodes[].Configuration.Output
       from: definition[0].node[].configuration[0].output[0]
       value: {}
+    - to: Definition.Nodes[].Configuration.Iterator
+      from: definition[0].node[].configuration[0].iterator[0]
+      value: {}
+    - to: Definition.Nodes[].Configuration.Collector
+      from: definition[0].node[].configuration[0].collector[0]
+      value: {}
 AWS::Bedrock::Guardrail:
   branches:
     - ContentPolicyConfig.FiltersConfig[] <- content_policy_config[0].filters_config[]
@@ -274,6 +299,10 @@ AWS::Bedrock::KnowledgeBase:
     - KnowledgeBaseConfiguration.SqlKnowledgeBaseConfiguration.RedshiftConfiguration.StorageConfigurations[].Type <- knowledge_base_configuration[0].sql_knowledge_base_configuration[0].redshift_configuration[0].storage_configuration[].type
 AWS::BedrockAgentCore::ConfigurationBundle:
   resource: null
+AWS::BedrockAgentCore::Gateway:
+  attributes:
+    - InterceptorConfigurations[].Interceptor.Lambda.Arn <- interceptor_configuration[].interceptor[0].lambda[0].arn
+    - InterceptorConfigurations[].InputConfiguration.PassRequestHeaders <- interceptor_configuration[].input_configuration[0].pass_request_headers
 AWS::BedrockAgentCore::GatewayTarget:
   attributes:
     - to: CredentialProviderConfigurations[].CredentialProviderType
@@ -296,6 +325,10 @@ AWS::BedrockAgentCore::GatewayTarget:
 AWS::BedrockAgentCore::Harness:
   branches:
     - Environment.AgentCoreRuntimeEnvironment.LifecycleConfiguration <- environment[0].agentcore_runtime_environment[0].lifecycle_configuration[0]
+  attributes:
+    - Environment.AgentCoreRuntimeEnvironment.NetworkConfiguration.NetworkMode <- environment[0].agentcore_runtime_environment[0].network_configuration[0].network_mode
+    - Environment.AgentCoreRuntimeEnvironment.NetworkConfiguration.NetworkModeConfig.SecurityGroups <- environment[0].agentcore_runtime_environment[0].network_configuration[0].network_mode_config[0].security_groups
+    - Environment.AgentCoreRuntimeEnvironment.NetworkConfiguration.NetworkModeConfig.Subnets <- environment[0].agentcore_runtime_environment[0].network_configuration[0].network_mode_config[0].subnets
 AWS::BedrockAgentCore::HarnessEndpoint:
   resource: null
 AWS::BedrockAgentCore::Memory:
@@ -470,6 +503,9 @@ AWS::CodeBuild::Project:
     - Source.BuildSpec <- source[0].buildspec
     - SecondarySources[].BuildSpec <- secondary_sources[].buildspec
     - TimeoutInMinutes <- build_timeout
+    - LogsConfig.CloudWatchLogs.Status <- logs_config[0].cloudwatch_logs[0].status
+    - LogsConfig.CloudWatchLogs.GroupName <- logs_config[0].cloudwatch_logs[0].group_name
+    - LogsConfig.CloudWatchLogs.StreamName <- logs_config[0].cloudwatch_logs[0].stream_name
 AWS::CodeCommit::Repository:
   branches:
     - Triggers[] <- +trig[0].trigger[]
@@ -509,6 +545,8 @@ AWS::CodePipeline::Pipeline:
   attributes:
     - Stages[].Actions[].InputArtifacts[].Name <- stage[].action[].input_artifacts[]
     - Stages[].Actions[].OutputArtifacts[].Name <- stage[].action[].output_artifacts[]
+    - Triggers[].GitConfiguration.Push[].Tags.Includes <- trigger[].git_configuration[0].push[].tags[0].includes
+    - Triggers[].GitConfiguration.Push[].Tags.Excludes <- trigger[].git_configuration[0].push[].tags[0].excludes
 AWS::CodeStarNotifications::NotificationRule:
   attributes:
     - Targets[].TargetAddress <- target[].address
@@ -884,6 +922,9 @@ AWS::ECS::Service:
     - VolumeConfigurations[0].ManagedEBSVolume.SizeInGiB <- volume_configuration[0].managed_ebs_volume[0].size_in_gb
     - LoadBalancers[].LoadBalancerName <- load_balancer[].elb_name
     - Role <- iam_role
+    - DeploymentConfiguration.Alarms.AlarmNames <- alarms[0].alarm_names
+    - DeploymentConfiguration.Alarms.Enable <- alarms[0].enable
+    - DeploymentConfiguration.Alarms.Rollback <- alarms[0].rollback
 AWS::ECS::TaskDefinition:
   attributes:
     - to: ContainerDefinitions
@@ -897,6 +938,21 @@ AWS::ECS::TaskDefinition:
       names:
         - Name
         - Value
+    - Volumes[].EFSVolumeConfiguration.FilesystemId <- volume[].efs_volume_configuration[0].file_system_id
+    - Volumes[].S3FilesVolumeConfiguration.FileSystemArn <- volume[].s3files_volume_configuration[0].file_system_arn
+    - Volumes[].S3FilesVolumeConfiguration.AccessPointArn <- volume[].s3files_volume_configuration[0].access_point_arn
+    - Volumes[].S3FilesVolumeConfiguration.RootDirectory <- volume[].s3files_volume_configuration[0].root_directory
+    - Volumes[].S3FilesVolumeConfiguration.TransitEncryptionPort <- volume[].s3files_volume_configuration[0].transit_encryption_port
+    - Volumes[].FSxWindowsFileServerVolumeConfiguration.FileSystemId <- volume[].fsx_windows_file_server_volume_configuration[0].file_system_id
+    - Volumes[].FSxWindowsFileServerVolumeConfiguration.RootDirectory <- volume[].fsx_windows_file_server_volume_configuration[0].root_directory
+    - Volumes[].FSxWindowsFileServerVolumeConfiguration.AuthorizationConfig.CredentialsParameter <- volume[].fsx_windows_file_server_volume_configuration[0].authorization_config[0].credentials_parameter
+    - Volumes[].FSxWindowsFileServerVolumeConfiguration.AuthorizationConfig.Domain <- volume[].fsx_windows_file_server_volume_configuration[0].authorization_config[0].domain
+AWS::ECS::TaskSet:
+  attributes:
+    - ServiceRegistries[0].ContainerName <- service_registries[0].container_name
+    - ServiceRegistries[0].ContainerPort <- service_registries[0].container_port
+    - ServiceRegistries[0].Port <- service_registries[0].port
+    - ServiceRegistries[0].RegistryArn <- service_registries[0].registry_arn
 AWS::EFS::FileSystem:
   attributes:
     - to: FileSystemTags
@@ -908,6 +964,7 @@ AWS::EFS::FileSystem:
     - ReplicationConfiguration.Destinations[0].Region <- +repl[0].destination[0].region
     - ReplicationConfiguration.Destinations[0].AvailabilityZoneName <- +repl[0].destination[0].availability_zone_name
     - ReplicationConfiguration.Destinations[0].KmsKeyId <- +repl[0].destination[0].kms_key_id
+    - BypassPolicyLockoutSafetyCheck <- +pol[0].bypass_policy_lockout_safety_check
   merge:
     - resource: aws_efs_file_system_policy
       link: file_system_id
@@ -958,6 +1015,12 @@ AWS::EKS::Nodegroup:
     - to: Subnets
       from: subnet_ids
       as: set -> slist
+AWS::ElastiCache::CacheCluster:
+  attributes:
+    - ClusterName <- cluster_id
+    - PreferredMaintenanceWindow <- maintenance_window
+    - PreferredAvailabilityZone <- availability_zone
+    - VpcSecurityGroupIds <- security_group_ids
 AWS::ElastiCache::ParameterGroup:
   resource: aws_elasticache_parameter_group
   attributes:
@@ -1129,6 +1192,12 @@ AWS::EventSchemas::RegistryPolicy:
   resource: aws_schemas_registry_policy
 AWS::EventSchemas::Schema:
   resource: aws_schemas_schema
+AWS::Events::Connection:
+  attributes:
+    - AuthParameters.OAuthParameters.AuthorizationEndpoint <- auth_parameters[0].oauth[0].authorization_endpoint
+    - AuthParameters.OAuthParameters.HttpMethod <- auth_parameters[0].oauth[0].http_method
+    - AuthParameters.OAuthParameters.ClientParameters.ClientID <- auth_parameters[0].oauth[0].client_parameters[0].client_id
+    - AuthParameters.OAuthParameters.ClientParameters.ClientSecret <- auth_parameters[0].oauth[0].client_parameters[0].client_secret
 AWS::Events::Endpoint:
   attributes:
     - EventBuses[].EventBusArn <- event_bus[].event_bus_arn
@@ -1162,6 +1231,14 @@ AWS::Events::Rule:
     - to: Targets[].EcsParameters.NetworkConfiguration.AwsVpcConfiguration.SecurityGroups
       from: +target[].ecs_target[0].network_configuration[0].security_groups
       as: set -> slist
+    - Targets[].BatchParameters.RetryStrategy.Attempts <- +target[].batch_target[0].job_attempts
+    - to: Targets[].EcsParameters.NetworkConfiguration.AwsVpcConfiguration.AssignPublicIp
+      from: +target[].ecs_target[0].network_configuration[0].assign_public_ip
+      map:
+        "true": ENABLED
+        "false": DISABLED
+    - Targets[].EcsParameters.PlacementStrategies[].Field <- +target[].ecs_target[0].ordered_placement_strategy[].field
+    - Targets[].EcsParameters.PlacementStrategies[].Type <- +target[].ecs_target[0].ordered_placement_strategy[].type
   merge:
     - resource: aws_cloudwatch_event_target
       link: rule
@@ -1185,6 +1262,7 @@ AWS::GlobalAccelerator::Accelerator:
   attributes:
     - FlowLogsEnabled <- attributes[0].flow_logs_enabled
     - FlowLogsS3Bucket <- attributes[0].flow_logs_s3_bucket
+    - FlowLogsS3Prefix <- attributes[0].flow_logs_s3_prefix
 AWS::Glue::Classifier:
   attributes:
     - CsvClassifier.Name <- name
@@ -1205,6 +1283,8 @@ AWS::Glue::Crawler:
     - Targets.DynamoDBTargets[].Path <- dynamodb_target[].path
     - Targets.DynamoDBTargets[].ScanRate <- dynamodb_target[].scan_rate
     - Targets.DynamoDBTargets[].ScanAll <- dynamodb_target[].scan_all
+    - Targets.MongoDBTargets[].ConnectionName <- mongodb_target[].connection_name
+    - Targets.MongoDBTargets[].Path <- mongodb_target[].path
 AWS::Glue::Database:
   branches:
     - "DatabaseInput <- "
@@ -1217,6 +1297,12 @@ AWS::Glue::Partition:
     - to: PartitionInput.Values
       from: partition_values
       as: list -> slist
+AWS::Glue::SecurityConfiguration:
+  attributes:
+    - EncryptionConfiguration.S3Encryptions[0].KmsKeyArn <- encryption_configuration[0].s3_encryption[0].kms_key_arn
+    - EncryptionConfiguration.S3Encryptions[0].S3EncryptionMode <- encryption_configuration[0].s3_encryption[0].s3_encryption_mode
+    - EncryptionConfiguration.CloudWatchEncryption.KmsKeyArn <- encryption_configuration[0].cloudwatch_encryption[0].kms_key_arn
+    - EncryptionConfiguration.CloudWatchEncryption.CloudWatchEncryptionMode <- encryption_configuration[0].cloudwatch_encryption[0].cloudwatch_encryption_mode
 AWS::Glue::Table:
   branches:
     - TableInput.StorageDescriptor <- storage_descriptor[0]
@@ -1232,16 +1318,6 @@ AWS::Grafana::Workspace:
     - to: OrganizationalUnits
       from: organizational_units
       as: list -> slist
-AWS::IAM::Group:
-  attributes:
-    - Policies[].PolicyName <- +pol[].name
-    - to: Policies[].PolicyDocument
-      from: +pol[].policy
-      as: string -> whole:json
-  merge:
-    - resource: aws_iam_group_policy
-      link: group
-      as: pol
 AWS::IAM::ManagedPolicy:
   attributes:
     - to: PolicyDocument
@@ -1268,16 +1344,6 @@ AWS::IAM::Role:
       from: inline_policy[].policy
       as: string -> whole:json
     - Policies[].PolicyName <- inline_policy[].name
-AWS::IAM::User:
-  attributes:
-    - Policies[].PolicyName <- +pol[].name
-    - to: Policies[].PolicyDocument
-      from: +pol[].policy
-      as: string -> whole:json
-  merge:
-    - resource: aws_iam_user_policy
-      link: user
-      as: pol
 AWS::IAM::UserPolicy:
   attributes:
     - UserName <- user
@@ -1343,6 +1409,12 @@ AWS::KMS::Key:
       link: key_id
       as: pol
       one: true
+AWS::KMS::ReplicaKey:
+  attributes:
+    - to: KeyPolicy
+      from: policy
+      as: string -> whole:json
+    - PendingWindowInDays <- deletion_window_in_days
 AWS::Kinesis::ResourcePolicy:
   resource: aws_kinesis_resource_policy
   attributes:
@@ -1545,6 +1617,15 @@ AWS::KinesisFirehose::DeliveryStream:
       from: extended_s3_configuration[0].data_format_conversion_configuration[0].output_format_configuration[0].serializer[0]
       value: {}
     - SnowflakeDestinationConfiguration.MetaDataColumnName <- snowflake_configuration[0].metadata_column_name
+    - RedshiftDestinationConfiguration.CopyCommand.DataTableName <- redshift_configuration[0].data_table_name
+    - RedshiftDestinationConfiguration.CopyCommand.DataTableColumns <- redshift_configuration[0].data_table_columns
+    - RedshiftDestinationConfiguration.CopyCommand.CopyOptions <- redshift_configuration[0].copy_options
+    - RedshiftDestinationConfiguration.S3BackupConfiguration.BufferingHints.IntervalInSeconds <- redshift_configuration[0].s3_backup_configuration[0].buffering_interval
+    - RedshiftDestinationConfiguration.S3BackupConfiguration.BufferingHints.SizeInMBs <- redshift_configuration[0].s3_backup_configuration[0].buffering_size
+    - RedshiftDestinationConfiguration.S3BackupConfiguration.EncryptionConfiguration.KMSEncryptionConfig.AWSKMSKeyARN <- redshift_configuration[0].s3_backup_configuration[0].kms_key_arn
+    - RedshiftDestinationConfiguration.S3BackupConfiguration.CloudWatchLoggingOptions.Enabled <- redshift_configuration[0].s3_backup_configuration[0].cloudwatch_logging_options[0].enabled
+    - RedshiftDestinationConfiguration.S3BackupConfiguration.CloudWatchLoggingOptions.LogGroupName <- redshift_configuration[0].s3_backup_configuration[0].cloudwatch_logging_options[0].log_group_name
+    - RedshiftDestinationConfiguration.S3BackupConfiguration.CloudWatchLoggingOptions.LogStreamName <- redshift_configuration[0].s3_backup_configuration[0].cloudwatch_logging_options[0].log_stream_name
   code: firehose
 AWS::Lambda::Alias:
   attributes:
@@ -1711,6 +1792,15 @@ AWS::OpenSearchService::Domain:
       link: domain_name
       as: saml
       one: true
+AWS::Pipes::Pipe:
+  branches:
+    - SourceParameters.DynamoDBStreamParameters <- source_parameters[0].dynamodb_stream_parameters[0]
+    - SourceParameters.RabbitMQBrokerParameters <- source_parameters[0].rabbitmq_broker_parameters[0]
+    - SourceParameters.ActiveMQBrokerParameters <- source_parameters[0].activemq_broker_parameters[0]
+    - TargetParameters.EventBridgeEventBusParameters <- target_parameters[0].eventbridge_event_bus_parameters[0]
+    - TargetParameters.CloudWatchLogsParameters <- target_parameters[0].cloudwatch_logs_parameters[0]
+    - TargetParameters.EcsTaskParameters.NetworkConfiguration.AwsvpcConfiguration <- target_parameters[0].ecs_task_parameters[0].network_configuration[0].aws_vpc_configuration[0]
+    - TargetParameters.SageMakerPipelineParameters.PipelineParameterList[] <- target_parameters[0].sagemaker_pipeline_parameters[0].pipeline_parameter[]
 AWS::RDS::DBCluster:
   branches:
     - ServerlessV2ScalingConfiguration <- serverlessv2_scaling_configuration[0]
@@ -1946,7 +2036,18 @@ AWS::S3::BucketPolicy:
 AWS::S3::StorageLens:
   attributes:
     - StorageLensConfiguration.IsEnabled <- storage_lens_configuration[0].enabled
+    - StorageLensConfiguration.AccountLevel.ActivityMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].activity_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.AdvancedCostOptimizationMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].advanced_cost_optimization_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.AdvancedDataProtectionMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].advanced_data_protection_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.AdvancedPerformanceMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].advanced_performance_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.DetailedStatusCodesMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].detailed_status_code_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.BucketLevel.ActivityMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].bucket_level[0].activity_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.BucketLevel.AdvancedCostOptimizationMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].bucket_level[0].advanced_cost_optimization_metrics[0].enabled
     - StorageLensConfiguration.AccountLevel.BucketLevel.AdvancedDataProtectionMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].bucket_level[0].advanced_data_protection_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.BucketLevel.AdvancedPerformanceMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].bucket_level[0].advanced_performance_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.BucketLevel.DetailedStatusCodesMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].bucket_level[0].detailed_status_code_metrics[0].enabled
+    - StorageLensConfiguration.AccountLevel.BucketLevel.PrefixLevel.StorageMetrics.IsEnabled <- storage_lens_configuration[0].account_level[0].bucket_level[0].prefix_level[0].storage_metrics[0].enabled
+    - StorageLensConfiguration.DataExport.CloudWatchMetrics.IsEnabled <- storage_lens_configuration[0].data_export[0].cloud_watch_metrics[0].enabled
 AWS::S3::StorageLensGroup:
   resource: null
 AWS::S3Express::AccessPoint:
@@ -2056,6 +2157,11 @@ AWS::SQS::QueuePolicy:
       as: string -> whole:json
 AWS::SSM::DefaultHostManagementConfiguration:
   resource: null
+AWS::SSM::Document:
+  attributes:
+    - Attachments[].Key <- attachments_source[].key
+    - Attachments[].Name <- attachments_source[].name
+    - Attachments[].Values <- attachments_source[].values
 AWS::SecretsManager::ResourcePolicy:
   attributes:
     - SecretId <- secret_arn
@@ -2127,6 +2233,24 @@ AWS::VpcLattice::TargetGroup:
       link: target_group_identifier
       as: att
 AWS::WAFv2::RuleGroup:
+  attributes:
+    - VisibilityConfig.CloudWatchMetricsEnabled <- visibility_config[0].cloudwatch_metrics_enabled
+    - Rules[].VisibilityConfig.CloudWatchMetricsEnabled <- rule[].visibility_config[0].cloudwatch_metrics_enabled
+    - to: Rules[].Action.Allow
+      from: rule[].action[0].allow[0]
+      value: {}
+    - to: Rules[].Action.Block
+      from: rule[].action[0].block[0]
+      value: {}
+    - to: Rules[].Action.Count
+      from: rule[].action[0].count[0]
+      value: {}
+    - to: Rules[].Action.Captcha
+      from: rule[].action[0].captcha[0]
+      value: {}
+    - to: Rules[].Action.Challenge
+      from: rule[].action[0].challenge[0]
+      value: {}
   code: waf
 AWS::WAFv2::WebACL:
   branches:
