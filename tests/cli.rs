@@ -105,6 +105,11 @@ fn replace() {
 fn existing() {
     snapshot("existing", 1);
 }
+/// A setting that is not written and one that is not known yet look the same in the plan
+#[test]
+fn certificate() {
+    snapshot("certificate", 1);
+}
 /// `# tfpf:ignore <rule id>` comments
 #[test]
 fn ignore() {

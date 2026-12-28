@@ -1,0 +1,8 @@
+
+ERROR tests/fixtures/certificate/main.tf:26  aws_acm_certificate.wrong
+  The certificate has neither validation_method nor certificate_authority_arn; the provider stops the apply with "`certificate_authority_arn` or `validation_method` must be set when creating an ACM certificate"
+  fix: Set validation_method to DNS or EMAIL, or certificate_authority_arn for a certificate of a private CA
+  rule: tf-acm-validation-method-required
+
+11 resources, 51 rules checked: 1 errors, 0 warnings
+4 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
