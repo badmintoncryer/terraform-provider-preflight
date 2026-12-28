@@ -283,12 +283,20 @@ fn parts(m: &Value, vals: &Value) -> Vec<(Value, Option<(String, usize)>)> {
         })
         .collect()
 }
-/// The resources that one refers to or that refer to it, and those that share such a resource with it
-fn near_by<'a>(props: &'a BTreeMap<String, BTreeSet<String>>, l: &str) -> BTreeSet<&'a str> {
+/// The resources that one refers to or that refer to it, and those that share such a resource with it.
+/// A list that separate resources add to only counts for a rule that reads it
+fn near_by<'a>(
+    props: &'a BTreeMap<String, BTreeSet<(String, Option<String>)>>,
+    l: &str,
+    reads: &BTreeSet<String>,
+) -> BTreeSet<&'a str> {
     let hop = |from: &BTreeSet<&'a str>| {
         let mut to = from.clone();
         for (a, bs) in props {
-            for b in bs {
+            for (b, list) in bs {
+                if list.as_ref().is_some_and(|p| !reads.contains(p)) {
+                    continue;
+                }
                 if from.contains(a.as_str()) {
                     to.insert(b);
                 }
@@ -710,14 +718,24 @@ fn pass(
             }
         }
     }
-    // Which resource refers to which
-    let props: BTreeMap<String, BTreeSet<String>> = info
+    // Which resource refers to which, and the property if separate resources add to it
+    let props: BTreeMap<String, BTreeSet<(String, Option<String>)>> = info
         .iter()
         .filter(|(_, i)| i.ct.is_some())
         .map(|(l, i)| {
-            let mut to = BTreeSet::new();
-            refs(&i.props, &mut to);
-            (l.clone(), to)
+            let top = |s: &str| s.split(['.', '[']).next().unwrap_or("").to_string();
+            let grown = |p: &str| {
+                let mut from = i.src.iter().filter(|(c, _)| top(c) == p);
+                from.any(|(_, t)| rs[i.i].grown.iter().any(|g| g.list == top(t)))
+            };
+            let mut all = BTreeSet::new();
+            for (p, v) in i.props.as_object().into_iter().flatten() {
+                let mut to = BTreeSet::new();
+                refs(v, &mut to);
+                let list = grown(p).then(|| p.clone());
+                all.extend(to.into_iter().map(|t| (t, list.clone())));
+            }
+            (l.clone(), all)
         })
         .collect();
     // Load only the rules about types that occur
@@ -860,10 +878,14 @@ fn pass(
                 if gone
                     || !reads.is_disjoint(&inf.blank)
                     || several
-                        && near_by(&props, x.entity.as_ref().map_or("", |e| &e.logical_id))
-                            .iter()
-                            .filter_map(|l| info.get(*l))
-                            .any(blind)
+                        && near_by(
+                            &props,
+                            x.entity.as_ref().map_or("", |e| &e.logical_id),
+                            reads,
+                        )
+                        .iter()
+                        .filter_map(|l| info.get(*l))
+                        .any(blind)
                 {
                     continue;
                 }

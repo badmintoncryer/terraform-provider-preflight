@@ -39,45 +39,50 @@ ERROR tests/fixtures/names/main.tf:163  aws_iam_role_policy_attachment.bad_elsew
   fix: Use the deploy partition (arn:aws:iam::aws:policy/...) or build the ARN from the AWS::Partition pseudo parameter
   rule: pf-iam-policy-arn-partition
 
-ERROR tests/fixtures/names/main.tf:168  aws_iam_policy_attachment.bad
+ERROR tests/fixtures/names/main.tf:182  aws_iam_policy.bad
+  Resource 'orders' is not an ARN; the policy is rejected with "Resource orders must be in ARN format or '*'."
+  fix: Use a full ARN (arn:...) or *
+  rule: pf-iam-policy-resource-format
+
+ERROR tests/fixtures/names/main.tf:192  aws_iam_policy_attachment.bad
   Policy ARN 'arn:aws-cn:iam::aws:policy/ReadOnlyAccess' names partition 'aws-cn' but the configuration deploys into 'aws'; IAM rejects the attachment with "Invalid ARN partition"
   fix: Use the deploy partition (arn:aws:iam::aws:policy/...) or build the ARN from the AWS::Partition pseudo parameter
   rule: pf-iam-policy-arn-partition
 
-ERROR tests/fixtures/names/main.tf:170  aws_iam_role.bad_many
+ERROR tests/fixtures/names/main.tf:194  aws_iam_role.bad_many
   26 managed policies are attached, but the hard maximum for AWS::IAM::Role is 25 (quota defaults: role 20, user 10, group 10; raisable only up to the hard maximum); deployment fails with LimitExceeded
   fix: Consolidate statements into fewer managed policies
   rule: pf-iam-managed-policy-count
 
-ERROR tests/fixtures/names/main.tf:186  aws_sqs_queue_redrive_policy.bad
+ERROR tests/fixtures/names/main.tf:210  aws_sqs_queue_redrive_policy.bad
   a standard queue points at the FIFO dead-letter queue 'arn:aws:sqs:us-east-1:123456789012:dlq.fifo'; CreateQueue fails with "Dead-letter queue must be same type of queue as the source."
   fix: Point a FIFO queue at a FIFO dead-letter queue (*.fifo) and a standard queue at a standard one
   rule: pf-sqs-dlq-same-type
 
-ERROR tests/fixtures/names/main.tf:204  aws_ec2_managed_prefix_list_entry.bad
+ERROR tests/fixtures/names/main.tf:228  aws_ec2_managed_prefix_list_entry.bad
   An IPv4 prefix list cannot hold the CIDR '2001:db8::/32' ("An (IPv4) prefix list cannot contain an (2001:db8::/32) CIDR.")
   fix: Match the entry CIDRs to address_family, or split them into one list per family
   rule: pf-ec2-prefix-list-address-family
 
-ERROR tests/fixtures/names/main.tf:218  aws_autoscaling_group_tag.bad
+ERROR tests/fixtures/names/main.tf:242  aws_autoscaling_group_tag.bad
   tag key 'aws:owner' uses the aws: prefix, which AWS reserves for its own tags; the group create fails with "Your account is not allowed to create tag aws:owner"
   fix: Use a prefix of your own
   rule: pf-asg-tags-aws-prefix-rejected
 
-ERROR tests/fixtures/names/main.tf:218  aws_autoscaling_group_tag.bad
+ERROR tests/fixtures/names/main.tf:242  aws_autoscaling_group_tag.bad
   Tag key 'aws:owner' uses the reserved aws: prefix; AWS rejects the create call with "aws: prefixed tag key names are not allowed for external use."
   fix: Rename the tag key so it does not start with aws:
   rule: pf-tags-aws-prefix
 
-ERROR tests/fixtures/names/main.tf:246  aws_ses_domain_mail_from.bad
+ERROR tests/fixtures/names/main.tf:270  aws_ses_domain_mail_from.bad
   mail_from_domain 'bounce.example.org' is not a subdomain of the identity 'example.com'; the MAIL FROM attributes call fails with "Provided MAIL-FROM domain <bounce.example.org> is not subdomain of the domain of the identity <example.com>."
   fix: Use a subdomain of the identity, e.g. mail.example.com
   rule: pf-ses-mail-from-domain-subdomain-of-identity
 
-ERROR tests/fixtures/names/main.tf:267  aws_wafv2_web_acl_rule.bad[1]
+ERROR tests/fixtures/names/main.tf:291  aws_wafv2_web_acl_rule.bad[1]
   rule name 'same' is also used by Rules[0]; the create call fails with "You have duplicated some of the information in the parameter."
   fix: Give every rule in Rules[] a distinct Priority and a distinct Name
   rule: pf-wafv2-rule-unique
 
-69 resources, 342 rules checked: 16 errors, 0 warnings
+72 resources, 343 rules checked: 17 errors, 0 warnings
 30 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
