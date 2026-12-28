@@ -171,6 +171,9 @@ AWS::AutoScaling::AutoScalingGroup:
     - MixedInstancesPolicy <- mixed_instances_policy[0]
     - InstanceMaintenancePolicy <- instance_maintenance_policy[0]
   attributes:
+    - to: ScalingProcesses
+      from: suspended_processes
+      as: set -> slist
     - Cooldown <- default_cooldown
     - LifecycleHookSpecificationList[].LifecycleHookName <- initial_lifecycle_hook[].name
     - MixedInstancesPolicy.LaunchTemplate.Overrides[].InstanceRequirements.VCpuCount.Min <- mixed_instances_policy[0].launch_template[0].override[].instance_requirements[0].vcpu_count[0].min
@@ -390,6 +393,8 @@ AWS::Cassandra::Type:
   resource: null
 AWS::CertificateManager::Certificate:
   resource: aws_acm_certificate
+  attributes:
+    - Certificate <- certificate_body
 AWS::CloudFormation::Stack:
   attributes:
     - to: NotificationARNs
@@ -643,6 +648,8 @@ AWS::Cognito::UserPoolRiskConfigurationAttachment:
   resource: aws_cognito_risk_configuration
 AWS::Cognito::UserPoolUICustomizationAttachment:
   resource: aws_cognito_user_pool_ui_customization
+AWS::Cognito::UserPoolUser:
+  resource: aws_cognito_user
 AWS::Config::ConfigurationAggregator:
   attributes:
     - to: AccountAggregationSources[0].AccountIds
@@ -773,6 +780,8 @@ AWS::EC2::FlowLog:
     - ResourceId <- eni_id
     - ResourceId <- transit_gateway_id
     - ResourceId <- transit_gateway_attachment_id
+AWS::EC2::Image:
+  resource: aws_ami
 AWS::EC2::Instance:
   drop:
     - NetworkInterfaces[].SecondaryPrivateIpAddressCount
@@ -1404,6 +1413,10 @@ AWS::IAM::Role:
       link: roles
       into: managed_policy_arns
       take: policy_arn
+AWS::IAM::SSHPublicKey:
+  attributes:
+    - UserName <- username
+    - SSHPublicKeyBody <- public_key
 AWS::IAM::UserPolicy:
   attributes:
     - UserName <- user
@@ -2109,6 +2122,9 @@ AWS::S3::BucketPolicy:
     - to: PolicyDocument
       from: policy
       as: string -> whole:json
+AWS::S3::Object:
+  attributes:
+    - SSEKMSKeyId <- kms_key_id
 AWS::S3::StorageLens:
   attributes:
     - StorageLensConfiguration.IsEnabled <- storage_lens_configuration[0].enabled
