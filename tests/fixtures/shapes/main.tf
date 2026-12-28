@@ -235,8 +235,6 @@ resource "aws_bedrockagentcore_oauth2_credential_provider" "good" {
   }
 }
 
-<<<<<<< HEAD
-=======
 # Neither does it show that one is null
 variable "password" {
   type    = string
@@ -252,7 +250,6 @@ resource "aws_redshift_cluster" "good" {
   skip_final_snapshot        = true
 }
 
->>>>>>> origin/names
 # The account of the deployment is the one that the provider allows
 resource "aws_cloudwatch_metric_stream" "bad" {
   name          = "bad"

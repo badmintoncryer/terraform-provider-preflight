@@ -13,11 +13,8 @@ pub struct Data {
     pub reads: BTreeMap<String, BTreeSet<String>>,
     /// CloudFormation type, or AWS::X@aws_y for another resource that makes the same thing
     pub map: BTreeMap<String, Value>,
-<<<<<<< HEAD
-=======
     /// Another name of a resource type, such as aws_alb, and the usual one
     pub same: BTreeMap<String, String>,
->>>>>>> origin/names
     /// CloudFormation types that stand for several resources of Terraform
     pub groups: BTreeMap<String, Value>,
     pub provider: Value,
@@ -64,10 +61,7 @@ pub fn data() -> &'static Data {
                 .iter()
                 .map(|(k, x)| (k.clone(), x.clone()))
                 .collect(),
-<<<<<<< HEAD
-=======
             same: serde_json::from_value(v["same"].take()).expect("embedded data"),
->>>>>>> origin/names
             groups: serde_json::from_value(v["groups"].take()).expect("embedded data"),
             provider: v["provider"].take(),
             computed: serde_json::from_value(v["computed"].take()).expect("embedded data"),

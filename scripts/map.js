@@ -9,11 +9,7 @@ const nd = servicePrefixes();
 const ov = require('./overrides.js')();
 const want = [
   ...new Set([...rules().rules.flatMap((r) => r.resourceTypes), ...Object.keys(ov.types).filter((t) => ov.types[t])]),
-<<<<<<< HEAD
-].filter((t) => t.startsWith('AWS::'));
-=======
 ].filter((t) => t.startsWith('AWS::') && !t.includes('@'));
->>>>>>> origin/names
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const camel = (s) =>
   s
@@ -365,12 +361,9 @@ for (const ct of Object.keys(types).sort((a, b) => a.includes('@') - b.includes(
     when: o.when,
     beside: o.beside,
     self: o.self,
-<<<<<<< HEAD
-=======
     only: o.only,
     spread: o.spread,
     skip: o.skip,
->>>>>>> origin/names
   };
 }
 // One mapping per line, to keep diffs readable

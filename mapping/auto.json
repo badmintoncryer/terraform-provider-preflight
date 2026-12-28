@@ -710,11 +710,7 @@
    {"c":"PolicyDocument","t":"policy_document","ck":"string","tk":"string","how":"exact"},
    {"c":"WorkspaceArn","t":"workspace_id","ck":"string","tk":"string","how":"loose"}
  ]},
-<<<<<<< HEAD
- "AWS::APS::Workspace": {"tf":"aws_prometheus_workspace","how":"auto","children":[{"t":"aws_prometheus_alert_manager_definition","link":"workspace_id","as":"am","one":true},{"t":"aws_prometheus_workspace_configuration","link":"workspace_id","as":"conf","one":true}],"pairs":[
-=======
  "AWS::APS::Workspace": {"tf":"aws_prometheus_workspace","how":"auto","children":[{"t":"aws_prometheus_alert_manager_definition","link":"workspace_id","as":"am","one":true},{"t":"aws_prometheus_workspace_configuration","link":"workspace_id","as":"conf","one":true},{"t":"aws_prometheus_query_logging_configuration","link":"workspace_id","as":"qlog","one":true}],"pairs":[
->>>>>>> origin/names
    {"c":"Alias","t":"alias","ck":"string","tk":"string","how":"exact"},
    {"c":"LoggingConfiguration.LogGroupArn","t":"logging_configuration[0].log_group_arn","ck":"string","tk":"string","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
@@ -722,13 +718,9 @@
    {"c":"AlertManagerDefinition","t":"+am[0].definition","how":"manual"},
    {"c":"WorkspaceConfiguration.LimitsPerLabelSets[].LabelSet","t":"+conf[0].limits_per_label_set[].label_set","ck":"tags","tk":"map","names":["Name","Value"],"how":"manual"},
    {"c":"WorkspaceConfiguration.LimitsPerLabelSets[].Limits.MaxSeries","t":"+conf[0].limits_per_label_set[].limits[0].max_series","how":"manual"},
-<<<<<<< HEAD
-   {"c":"WorkspaceConfiguration.RetentionPeriodInDays","t":"+conf[0].retention_period_in_days","how":"manual"}
-=======
    {"c":"WorkspaceConfiguration.RetentionPeriodInDays","t":"+conf[0].retention_period_in_days","how":"manual"},
    {"c":"QueryLoggingConfiguration.Destinations[].CloudWatchLogs.LogGroupArn","t":"+qlog[0].destination[].cloudwatch_logs[0].log_group_arn","how":"manual"},
    {"c":"QueryLoggingConfiguration.Destinations[].Filters.QspThreshold","t":"+qlog[0].destination[].filters[0].qsp_threshold","how":"manual"}
->>>>>>> origin/names
  ]},
  "AWS::Athena::DataCatalog": {"tf":"aws_athena_data_catalog","how":"auto","pairs":[
    {"c":"Type","t":"type","ck":"string","tk":"string","how":"exact"},
@@ -764,11 +756,7 @@
    {"c":"WorkGroupConfiguration.MonitoringConfiguration.S3LoggingConfiguration.KmsKey","t":"configuration[0].monitoring_configuration[0].s3_logging_configuration[0].kms_key","ck":"string","tk":"string","how":"stripped"},
    {"c":"WorkGroupConfiguration.ResultConfiguration.EncryptionConfiguration.KmsKey","t":"configuration[0].result_configuration[0].encryption_configuration[0].kms_key_arn","ck":"string","tk":"string","how":"loose"}
  ]},
-<<<<<<< HEAD
- "AWS::AutoScaling::AutoScalingGroup": {"tf":"aws_autoscaling_group","how":"auto","children":[{"t":"aws_autoscaling_notification","link":"group_names","as":"ntf"}],"pairs":[
-=======
  "AWS::AutoScaling::AutoScalingGroup": {"tf":"aws_autoscaling_group","how":"auto","children":[{"t":"aws_autoscaling_notification","link":"group_names","as":"ntf"},{"t":"aws_autoscaling_group_tag","link":"autoscaling_group_name","into":"tag","take":"tag[0]"}],"pairs":[
->>>>>>> origin/names
    {"c":"LifecycleHookSpecificationList[].DefaultResult","t":"initial_lifecycle_hook[].default_result","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"LifecycleHookSpecificationList[].HeartbeatTimeout","t":"initial_lifecycle_hook[].heartbeat_timeout","ck":"integer","tk":"number","how":"sub-exact"},
    {"c":"LifecycleHookSpecificationList[].LifecycleTransition","t":"initial_lifecycle_hook[].lifecycle_transition","ck":"string","tk":"string","how":"sub-exact"},
@@ -2095,11 +2083,7 @@
    {"c":"TimeoutInMinutes","t":"timeout_in_minutes","ck":"integer","tk":"number","how":"exact"},
    {"c":"NotificationARNs","t":"notification_arns","ck":"slist","tk":"set","how":"manual"}
  ]},
-<<<<<<< HEAD
- "AWS::CloudFormation::StackSet": {"tf":"aws_cloudformation_stack_set","how":"auto","children":[{"t":"aws_cloudformation_stack_instances","link":"stack_set_name","as":"inst"}],"pairs":[
-=======
  "AWS::CloudFormation::StackSet": {"tf":"aws_cloudformation_stack_set","how":"auto","children":[{"t":"aws_cloudformation_stack_instances","link":"stack_set_name","as":"inst"},{"t":"aws_cloudformation_stack_set_instance","link":"stack_set_name","as":"inst"}],"pairs":[
->>>>>>> origin/names
    {"c":"Description","t":"description","ck":"string","tk":"string","how":"exact"},
    {"c":"TemplateBody","t":"template_body","ck":"string","tk":"string","how":"exact"},
    {"c":"CallAs","t":"call_as","ck":"string","tk":"string","how":"exact"},
@@ -2125,13 +2109,9 @@
    {"c":"StackInstancesGroup[].DeploymentTargets.Accounts","t":"+inst[].deployment_targets[0].accounts","ck":"slist","tk":"set","how":"manual"},
    {"c":"StackInstancesGroup[].DeploymentTargets.AccountsUrl","t":"+inst[].deployment_targets[0].accounts_url","how":"manual"},
    {"c":"StackInstancesGroup[].DeploymentTargets.AccountFilterType","t":"+inst[].deployment_targets[0].account_filter_type","how":"manual"},
-<<<<<<< HEAD
-   {"c":"StackInstancesGroup[].DeploymentTargets.OrganizationalUnitIds","t":"+inst[].deployment_targets[0].organizational_unit_ids","ck":"slist","tk":"set","how":"manual"}
-=======
    {"c":"StackInstancesGroup[].DeploymentTargets.OrganizationalUnitIds","t":"+inst[].deployment_targets[0].organizational_unit_ids","ck":"slist","tk":"set","how":"manual"},
    {"c":"StackInstancesGroup[].Regions","t":"+inst[].stack_set_instance_region","ck":"slist","tk":"string","how":"manual"},
    {"c":"StackInstancesGroup[].DeploymentTargets.Accounts","t":"+inst[].account_id","ck":"slist","tk":"string","how":"manual"}
->>>>>>> origin/names
  ]},
  "AWS::CloudFront::Distribution": {"tf":"aws_cloudfront_distribution","how":"auto","pairs":[
    {"c":"DistributionConfig.DefaultCacheBehavior.Compress","t":"default_cache_behavior[0].compress","ck":"boolean","tk":"bool","how":"sub-exact"},
@@ -5541,14 +5521,10 @@
    {"c":"NetworkAccessControl.PrefixListIds","t":"network_access_control[0].prefix_list_ids","ck":"slist","tk":"set","how":"exact"},
    {"c":"NetworkAccessControl.VpceIds","t":"network_access_control[0].vpce_ids","ck":"slist","tk":"set","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"},
-<<<<<<< HEAD
-   {"c":"OrganizationalUnits","t":"organizational_units","ck":"slist","tk":"list","how":"manual"}
-=======
    {"c":"OrganizationalUnits","t":"organizational_units","ck":"slist","tk":"list","how":"manual"},
    {"c":"SamlConfiguration.IdpMetadata.Url","t":"+saml[0].idp_metadata_url","how":"manual"},
    {"c":"SamlConfiguration.IdpMetadata.Xml","t":"+saml[0].idp_metadata_xml","how":"manual"},
    {"c":"SamlConfiguration.LoginValidityDuration","t":"+saml[0].login_validity_duration","how":"manual"}
->>>>>>> origin/names
  ]},
  "AWS::IAM::Policy": {"tf":"aws_iam_role_policy","how":"manual","pairs":[
    {"c":"PolicyDocument","t":"policy","ck":"whole:json","tk":"string","how":"manual"},
@@ -6310,11 +6286,7 @@
    {"c":"TLSInspectionConfiguration.ServerCertificateConfigurations[].ServerCertificates[].ResourceArn","t":"tls_inspection_configuration[0].server_certificate_configuration[].server_certificate[].resource_arn","how":"manual"},
    {"c":"TLSInspectionConfiguration.ServerCertificateConfigurations[].CertificateAuthorityArn","t":"tls_inspection_configuration[0].server_certificate_configuration[].certificate_authority_arn","how":"manual"}
  ]},
-<<<<<<< HEAD
- "AWS::OpenSearchService::Domain": {"tf":"aws_opensearch_domain","how":"auto","children":[{"t":"aws_opensearch_domain_saml_options","link":"domain_name","as":"saml","one":true}],"keyed":[{"c":"LogPublishingOptions","t":"log_publishing_options[].log_type"}],"pairs":[
-=======
  "AWS::OpenSearchService::Domain": {"tf":"aws_opensearch_domain","how":"auto","children":[{"t":"aws_opensearch_domain_saml_options","link":"domain_name","as":"saml","one":true},{"t":"aws_opensearch_domain_policy","link":"domain_name","as":"pol","one":true}],"keyed":[{"c":"LogPublishingOptions","t":"log_publishing_options[].log_type"}],"pairs":[
->>>>>>> origin/names
    {"c":"AdvancedSecurityOptions.SAMLOptions.MasterBackendRole","t":"+saml[0].saml_options[0].master_backend_role","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"AdvancedSecurityOptions.SAMLOptions.SubjectKey","t":"+saml[0].saml_options[0].subject_key","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"AdvancedSecurityOptions.SAMLOptions.Idp.EntityId","t":"+saml[0].saml_options[0].idp[0].entity_id","ck":"string","tk":"string","how":"sub-exact"},
@@ -6386,13 +6358,9 @@
    {"c":"LogPublishingOptions[].CloudWatchLogsLogGroupArn","t":"log_publishing_options[].cloudwatch_log_group_arn","how":"manual"},
    {"c":"LogPublishingOptions[].Enabled","t":"log_publishing_options[].enabled","how":"manual"},
    {"c":"EncryptionAtRestOptions.Enabled","t":"encrypt_at_rest[0].enabled","how":"manual"},
-<<<<<<< HEAD
-   {"c":"EncryptionAtRestOptions.KmsKeyId","t":"encrypt_at_rest[0].kms_key_id","how":"manual"}
-=======
    {"c":"EncryptionAtRestOptions.KmsKeyId","t":"encrypt_at_rest[0].kms_key_id","how":"manual"},
    {"c":"AccessPolicies","t":"access_policies","ck":"json","tk":"string","how":"manual"},
    {"c":"AccessPolicies","t":"+pol[0].access_policies","ck":"json","tk":"string","how":"manual"}
->>>>>>> origin/names
  ]},
  "AWS::Pipes::Pipe": {"tf":"aws_pipes_pipe","how":"auto","pairs":[
    {"c":"SourceParameters.DynamoDBStreamParameters.StartingPosition","t":"source_parameters[0].dynamodb_stream_parameters[0].starting_position","ck":"string","tk":"string","how":"sub-exact"},
@@ -6919,11 +6887,7 @@
    {"c":"GeoProximityLocation.Coordinates.Latitude","t":"geoproximity_routing_policy[0].coordinates[0].latitude","how":"manual"},
    {"c":"GeoProximityLocation.Coordinates.Longitude","t":"geoproximity_routing_policy[0].coordinates[0].longitude","how":"manual"}
  ]},
-<<<<<<< HEAD
- "AWS::Route53::HostedZone": {"tf":"aws_route53_zone","how":"auto","children":[{"t":"aws_route53_query_log","link":"zone_id","as":"ql","one":true}],"pairs":[
-=======
  "AWS::Route53::HostedZone": {"tf":"aws_route53_zone","how":"auto","children":[{"t":"aws_route53_query_log","link":"zone_id","as":"ql","one":true},{"t":"aws_route53_zone_association","link":"zone_id","into":"vpc","take":{"vpc_id":"vpc_id","vpc_region":"vpc_region"}}],"pairs":[
->>>>>>> origin/names
    {"c":"Name","t":"name","ck":"string","tk":"string","how":"exact"},
    {"c":"DelegationSetId","t":"delegation_set_id","ck":"string","tk":"string","how":"exact"},
    {"c":"HostedZoneConfig.Comment","t":"comment","ck":"string","tk":"string","how":"loose"},
@@ -7730,11 +7694,7 @@
    {"c":"Targets[].Id","t":"+att[].target[0].id","how":"manual"},
    {"c":"Targets[].Port","t":"+att[].target[0].port","how":"manual"}
  ]},
-<<<<<<< HEAD
- "AWS::WAFv2::WebACL": {"tf":"aws_wafv2_web_acl","how":"auto","fn":"waf","keyed":[{"c":"CustomResponseBodies","t":"custom_response_body[].key"}],"pairs":[
-=======
  "AWS::WAFv2::WebACL": {"tf":"aws_wafv2_web_acl","how":"auto","children":[{"t":"aws_wafv2_web_acl_rule","link":"web_acl_arn","into":"rule","take":{"name":"name","priority":"priority","action":"action","override_action":"override_action","statement":"statement","visibility_config":"visibility_config","rule_label":"rule_label","captcha_config":"captcha_config","challenge_config":"challenge_config"}}],"fn":"waf","keyed":[{"c":"CustomResponseBodies","t":"custom_response_body[].key"}],"pairs":[
->>>>>>> origin/names
    {"c":"Rules[].Statement.ManagedRuleGroupStatement.ManagedRuleGroupConfigs[].AWSManagedRulesAntiDDoSRuleSet.ClientSideActionConfig.Challenge.UsageOfAction","t":"rule[].statement[0].managed_rule_group_statement[0].managed_rule_group_configs[].aws_managed_rules_anti_ddos_rule_set[0].client_side_action_config[0].challenge[0].usage_of_action","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"Rules[].Statement.ManagedRuleGroupStatement.ManagedRuleGroupConfigs[].AWSManagedRulesAntiDDoSRuleSet.ClientSideActionConfig.Challenge.Sensitivity","t":"rule[].statement[0].managed_rule_group_statement[0].managed_rule_group_configs[].aws_managed_rules_anti_ddos_rule_set[0].client_side_action_config[0].challenge[0].sensitivity","ck":"string","tk":"string","how":"sub-exact"},
    {"c":"TokenDomains","t":"token_domains","ck":"slist","tk":"set","how":"exact"},
@@ -8341,8 +8301,6 @@
    {"c":"EncryptionConfiguration.SseType","t":"encryption_configuration[0].sse_type","ck":"string","tk":"string","how":"exact"},
    {"c":"EncryptionConfiguration.KmsKeyArn","t":"encryption_configuration[0].kms_key_arn","ck":"string","tk":"string","how":"exact"},
    {"c":"Tags","t":"tags","ck":"tags","tk":"map","how":"exact"}
-<<<<<<< HEAD
-=======
  ]},
  "AWS::IAM::Role@aws_iam_role_policy_attachment": {"tf":"aws_iam_role_policy_attachment","how":"manual","pairs":[
    {"c":"ManagedPolicyArns[0]","t":"policy_arn","how":"manual"}
@@ -8636,6 +8594,5 @@
    {"c":"DistributionConfig.CacheBehaviors[].TrustedKeyGroups","t":"cache_behavior[].trusted_key_groups[0].items","ck":"slist","tk":"list","how":"manual"},
    {"c":"DistributionConfig.Restrictions.GeoRestriction.Locations","t":"restrictions[0].geo_restriction[0].items","ck":"slist","tk":"set","how":"manual"},
    {"c":"DistributionConfig.OriginGroups.Items[].Id","t":"origin_group[].id","how":"manual"}
->>>>>>> origin/names
  ]}
 }

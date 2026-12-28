@@ -12,12 +12,6 @@ const { rules, ruleDir, mapping, json } = require('./inputs.js');
 const { toCfn, toTf } = require('./convert.js');
 const { split, gather } = require('./shape.js');
 const { groups } = require('./overrides.js')();
-<<<<<<< HEAD
-
-// What the engine puts in the place of AWS::AccountId
-const ACCOUNT = '123456789012';
-=======
->>>>>>> origin/names
 
 // What the engine puts in the place of AWS::AccountId
 const ACCOUNT = '123456789012';
@@ -75,12 +69,8 @@ function check(all, service, other) {
       });
     const e = load(rs);
     const fires = (r, file) => {
-<<<<<<< HEAD
-      const t = new engine.TemplateContent(JSON.stringify(roundTrip(at(region, file))), 't.json');
-=======
       const made = roundTrip(at(region, file));
       const t = new engine.TemplateContent(JSON.stringify(made), 't.json');
->>>>>>> origin/names
       let report;
       try {
         report = e.validateTemplate(t);
@@ -95,13 +85,9 @@ function check(all, service, other) {
           alone.free();
         }
       }
-<<<<<<< HEAD
-      return report.diagnostics.some((d) => d.ruleId === r.id);
-=======
       // What it says about the resources around the other one is not about that one
       const about = (d) => !other || made.Resources[d.entity?.logicalId]?.Type === other.split('@')[0];
       return report.diagnostics.some((d) => d.ruleId === r.id && about(d));
->>>>>>> origin/names
     };
     for (const r of rs) {
       const dir = path.join(ruleDir(r), 'templates');

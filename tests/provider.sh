@@ -12,15 +12,9 @@ work="$(mktemp -d)"
 cp "$(dirname "$0")/fixtures/provider/main.tf" "$work"
 # Use the local copy, whether it is asked for from registry.terraform.io or registry.opentofu.org
 for host in registry.terraform.io registry.opentofu.org; do
-<<<<<<< HEAD
-  dir="$work/mirror/$host/badmintoncryer/preflight/0.1.3/${os}_$arch"
-  mkdir -p "$dir"
-  cp "$bin" "$dir/terraform-provider-preflight_v0.1.3$exe"
-=======
   dir="$work/mirror/$host/badmintoncryer/preflight/0.1.4/${os}_$arch"
   mkdir -p "$dir"
   cp "$bin" "$dir/terraform-provider-preflight_v0.1.4$exe"
->>>>>>> origin/names
 done
 cd "$work"
 mirror="$work/mirror"; if [ "$os" = windows ]; then mirror="$(cygpath -m "$mirror")"; fi

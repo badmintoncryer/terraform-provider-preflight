@@ -1,10 +1,6 @@
 //! Extracts from the plan JSON only the values that the user wrote
 use crate::{
-<<<<<<< HEAD
-    convert::{empty, is_fn, unknown},
-=======
     convert::{empty, is_fn, segs, unknown, walk},
->>>>>>> origin/names
     data::Data,
     hcl::{self, Index, Tree},
 };
@@ -41,19 +37,14 @@ pub struct Res<'a> {
     /// Where it goes: the provider block, when the region is not known
     pub place: String,
     pub kids: Vec<(String, usize)>,
-<<<<<<< HEAD
-=======
     /// Items of its lists that came from separate resources
     pub grown: Vec<Grown>,
     /// It went into another resource
     pub merged: bool,
->>>>>>> origin/names
     /// The resources that this one refers to or depends on, so that they exist before it
     pub after: BTreeSet<usize>,
     /// Which AWS account it goes to, when the plan tells
     pub account: Option<String>,
-<<<<<<< HEAD
-=======
 }
 /// Item at of the attribute list came from the resource kid
 pub struct Grown {
@@ -62,7 +53,6 @@ pub struct Grown {
     pub kid: usize,
     /// Which attribute of the resource it was, for a list of plain values
     pub from: Option<String>,
->>>>>>> origin/names
 }
 fn bare(a: &str) -> String {
     static R: OnceLock<Regex> = OnceLock::new();
@@ -381,13 +371,7 @@ fn sent(ty: &str, vals: &mut Value) {
             v.remove("read_capacity");
             v.remove("write_capacity");
         }
-<<<<<<< HEAD
-        "aws_lb_target_group" | "aws_alb_target_group"
-            if !matches!(vals["protocol"].as_str(), Some("TCP" | "TLS")) =>
-        {
-=======
         "aws_lb_target_group" if !matches!(vals["protocol"].as_str(), Some("TCP" | "TLS")) => {
->>>>>>> origin/names
             vals.as_object_mut().unwrap().remove("target_health_state");
         }
         // -1 stands for no limit, and is not sent
@@ -406,38 +390,25 @@ fn sent(ty: &str, vals: &mut Value) {
         _ => {}
     }
 }
-<<<<<<< HEAD
-/// A plan does not show what is written to x_wo. It takes the place of x
-fn write_only(vals: &mut Value, written: &Value) {
-=======
 /// A plan does not show what is written to x_wo. It takes the place of x, unless it came from elsewhere and may be null
 fn write_only(vals: &mut Value, written: &Value, maybe: Maybe) {
->>>>>>> origin/names
     let Some(vals) = vals.as_object_mut() else {
         return;
     };
     for (k, e) in written.as_object().into_iter().flatten() {
         if let Some(x) = k.strip_suffix("_wo") {
             let v = vals.entry(x).or_insert(Value::Null);
-<<<<<<< HEAD
-            if empty(v) {
-=======
             let there = maybe == Maybe::Written || e.get("constant_value").is_some();
             if empty(v) && there {
->>>>>>> origin/names
                 *v = unknown();
             }
         } else if let (Some(l), Some(e)) = (vals.get_mut(k), e.as_array())
             && let Some(l) = l.as_array_mut()
             && l.len() == e.len()
         {
-<<<<<<< HEAD
-            l.iter_mut().zip(e).for_each(|(v, e)| write_only(v, e));
-=======
             l.iter_mut()
                 .zip(e)
                 .for_each(|(v, e)| write_only(v, e, maybe));
->>>>>>> origin/names
         }
     }
 }
@@ -546,11 +517,7 @@ fn mentions<'a>(v: &'a Value, out: &mut BTreeSet<&'a str>) {
     }
 }
 
-<<<<<<< HEAD
-pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &Data, maybe: Maybe) -> Vec<Res<'a>> {
-=======
 pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &'a Data, maybe: Maybe) -> Vec<Res<'a>> {
->>>>>>> origin/names
     let mut cfg = HashMap::new();
     configs(&plan["configuration"]["root_module"], "", &mut cfg);
     // Before version 6 of the provider, the region is only in the provider block
@@ -600,11 +567,8 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &'a Data, maybe: Maybe) ->
                 .map(String::from)
                 .or_else(|| region(cfg.get(&bare(addr)))),
             kids: vec![],
-<<<<<<< HEAD
-=======
             grown: vec![],
             merged: false,
->>>>>>> origin/names
             after: BTreeSet::new(),
             account: accounts
                 .get(provider_key(cfg.get(&bare(addr)).copied()))
@@ -642,11 +606,7 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &'a Data, maybe: Maybe) ->
         );
         sent(r.ty, &mut r.vals);
         if let Some(c) = r.cfg {
-<<<<<<< HEAD
-            write_only(&mut r.vals, &c["expressions"]);
-=======
             write_only(&mut r.vals, &c["expressions"], maybe);
->>>>>>> origin/names
         }
         r.vague = cx.vague.take();
         r.defaults = cx.defaults.take();
@@ -673,26 +633,6 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &'a Data, maybe: Maybe) ->
                 d.map[*ct]["tf"].as_str().unwrap(),
             );
             let body = tree
-<<<<<<< HEAD
-                .resource(&rs[i].mkey, rs[i].ty, rs[i].name)
-                .map(|x| &x.1.body);
-            // Any of these attributes may name the parent
-            let e = link.split('|').find_map(|l| {
-                let a = body?.get_attribute(l)?;
-                hcl::reference(&a.value).filter(|r| r.ty == ptype)
-            });
-            let Some(p) = e.and_then(|r| cx.target(&r, &rs[i].module, &ix(rs[i].rc))) else {
-                // It may belong to any resource that has no name yet
-                if link.split('|').all(|l| rs[i].vals[l] == unknown()) {
-                    let what = format!("+{}", c["as"].as_str().unwrap());
-                    let module = rs[i].module.clone();
-                    let all = rs
-                        .iter_mut()
-                        .filter(|r| r.ty == ptype && r.module == module);
-                    all.for_each(|r| r.loose.push(what.clone()));
-                }
-                continue;
-=======
                 .resource(&rs[i].mkey, rs[i].raw, rs[i].name)
                 .map(|x| &x.1.body);
             // Any of these attributes may name the parent, and one that is a list may name several
@@ -705,7 +645,6 @@ pub fn resources<'a>(plan: &'a Value, tree: &Tree, d: &'a Data, maybe: Maybe) ->
                     .filter_map(hcl::reference)
                     .filter(|r| d.usual(&r.ty) == ptype)
                     .collect::<Vec<_>>()
->>>>>>> origin/names
             };
             let e = link.split('|').find_map(|l| {
                 let l = here(&body?.get_attribute(l)?.value);

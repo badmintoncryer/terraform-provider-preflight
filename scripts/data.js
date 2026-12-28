@@ -5,11 +5,7 @@ const zlib = require('zlib');
 const YAML = require('yaml');
 const { ROOT, rules, mapping, json, terraform } = require('./inputs.js');
 const { typeAt } = require('./convert.js');
-<<<<<<< HEAD
-const { groups } = require('./overrides.js')();
-=======
 const { groups, same } = require('./overrides.js')();
->>>>>>> origin/names
 
 const bundle = rules();
 const { off, on } = YAML.parse(fs.readFileSync(mapping('exceptions.yaml'), 'utf8'));
@@ -45,12 +41,9 @@ for (const [ct, m] of Object.entries(json(mapping('auto.json')))) {
     when: m.when,
     beside: m.beside,
     self: m.self,
-<<<<<<< HEAD
-=======
     only: m.only,
     spread: m.spread,
     skip: [...new Set([...(m.skip ?? []), ...(others[ct] ?? [])])],
->>>>>>> origin/names
     pairs: m.pairs.map(({ how, ...p }) => ({
       ...p,
       ty:
@@ -137,10 +130,7 @@ const data = {
       .filter(([, l]) => l.length),
   ),
   map,
-<<<<<<< HEAD
-=======
   same,
->>>>>>> origin/names
   groups,
 };
 const out = path.join(ROOT, 'data', 'data.json.gz');

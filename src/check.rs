@@ -604,15 +604,11 @@ fn pass(
             convert::walk(&r.vals, &at, &mut vec![], true, &mut there);
             !there.is_empty()
         });
-<<<<<<< HEAD
-        for (n, ct) in std::iter::once(ct).chain(more).enumerate() {
-=======
         let first = parts(&d.map[*ct], &r.vals)
             .into_iter()
             .map(|(vals, nth)| (ct, vals, nth));
         let more = more.map(|ct| (ct, r.vals.clone(), None));
         for (n, (ct, vals, nth)) in first.chain(more).enumerate() {
->>>>>>> origin/names
             let own = if n == 0 {
                 id(i)
             } else {
@@ -620,13 +616,8 @@ fn pass(
             };
             names.insert(own.clone(), r.addr.to_string());
             let m = &d.map[*ct];
-<<<<<<< HEAD
-            let o = convert::to_cfn(m, &r.vals, &id(i));
-            let mut miss = missing(m, &r.vals, r.cfg);
-=======
             let o = convert::to_cfn(m, &vals, &id(i));
             let mut miss = missing(m, &vals, r.cfg);
->>>>>>> origin/names
             miss.retain(|x| !r.defaults.contains(x));
             if !o.unk.is_empty() && n == 0 {
                 rep.opaque.push((r.addr.into(), o.unk.clone()))
@@ -652,29 +643,18 @@ fn pass(
                 });
                 miss.extend(l)
             }
-<<<<<<< HEAD
-            types.insert(ct.to_string());
-            let after: Vec<String> = r.after.iter().map(|i| id(*i)).collect();
-            doc.insert(
-                own.clone(),
-                json!({"Type": ct, "Properties": o.props, "DependsOn": after}),
-=======
             types.insert(cfn(ct).to_string());
             let after: Vec<String> = r.after.iter().map(|i| id(*i)).collect();
             doc.insert(
                 own.clone(),
                 json!({"Type": cfn(ct), "Properties": o.props, "DependsOn": after}),
->>>>>>> origin/names
             );
             info.insert(
                 own,
                 Info {
                     i,
                     ct: Some(ct.to_string()),
-<<<<<<< HEAD
-=======
                     nth,
->>>>>>> origin/names
                     src: o.src,
                     props: o.props,
                     miss,
@@ -716,10 +696,7 @@ fn pass(
                     Info {
                         i: first.i,
                         ct: Some(ct.clone()),
-<<<<<<< HEAD
-=======
                         nth: None,
->>>>>>> origin/names
                         src: BTreeMap::new(),
                         props: props.clone(),
                         miss: vec![],
@@ -856,8 +833,6 @@ fn pass(
                 pp = l.next().unwrap_or("");
                 inf = &info[all.get(n.unwrap_or(0)).unwrap_or(&all[0])];
             }
-<<<<<<< HEAD
-=======
             // It does not fit a resource that only makes the same thing
             let skip = inf.ct.as_ref().map(|c| &d.map[c]["skip"]);
             if skip.is_some_and(|l| {
@@ -866,7 +841,6 @@ fn pass(
             }) {
                 continue;
             }
->>>>>>> origin/names
             // It judges a value that is not known yet
             if x.message.contains(UNKNOWN) {
                 continue;
