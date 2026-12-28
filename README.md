@@ -151,7 +151,7 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
-- uses: badmintoncryer/terraform-provider-preflight@v0.1.2
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.3
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
@@ -164,7 +164,7 @@ see [action.yml](action.yml). The tag or commit you pin is the version that runs
 version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
-required_version = "0.1.2"                            # refuse to run with any other version
+required_version = "0.1.3"                            # refuse to run with any other version
 exclude          = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
 enforce          = false                              # report only, always exit 0
 ```
