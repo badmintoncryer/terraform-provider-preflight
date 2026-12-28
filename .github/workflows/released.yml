@@ -1,0 +1,165 @@
+# Uses the published 0.1.5 the way a user does, from the release and from the Terraform Registry. Only on this branch.
+name: published
+on:
+  push:
+    branches: [hcp-readme]
+permissions:
+  contents: read
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          gh release download v0.1.5 -R "$GITHUB_REPOSITORY" -D d; cd d; ls -l; n=0
+          for f in *; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/tags/v0.1.5 --source-digest da2bab18cc4357a0c4d678964a584b6df681fc77 > /dev/null
+            echo "verified $f"; n=$((n + 1))
+          done
+          echo "$n files"
+          gh release verify v0.1.5 -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  registry:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          u=https://registry.terraform.io/v1/providers/badmintoncryer/preflight
+          for i in $(seq 40); do curl -sS $u/versions | grep -q '"0.1.5"' && break; sleep 15; done; date -u
+          curl -sS $u/versions; echo; curl -sS $u/0.1.5 | jq -c '{version,tag,published_at,tier}'
+          curl -sSL https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.5/terraform-provider-preflight_0.1.5_SHA256SUMS -o sums
+          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            curl -sS $u/0.1.5/download/$p > d.json
+            f=$(jq -r .filename d.json); s=$(jq -r .shasum d.json)
+            curl -sSL "$(jq -r .download_url d.json)" -o f.zip
+            echo "$p $f key $(jq -r '[.signing_keys.gpg_public_keys[].key_id]|join(",")' d.json) protocols $(jq -c .protocols d.json)"
+            grep -qx "$s  $f" sums && echo "$s  f.zip" | sha256sum -c
+          done
+          jq -r '.signing_keys.gpg_public_keys[].ascii_armor' d.json | gpg --import 2>&1 | head -3
+          curl -sSL "$(jq -r .shasums_url d.json)" -o a; curl -sSL "$(jq -r .shasums_signature_url d.json)" -o a.sig
+          cmp a sums; gpg --verify a.sig a
+  init:
+    needs: registry
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { ref: da2bab18cc4357a0c4d678964a584b6df681fc77, persist-credentials: false }
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with: { terraform_wrapper: false }
+      - run: |
+          mkdir t && cp tests/fixtures/provider/main.tf t/ && cd t
+          terraform init -input=false -no-color
+          grep -A4 preflight .terraform.lock.hcl; grep -q '"0.1.5"' .terraform.lock.hcl
+          code=0; terraform plan -no-color -input=false -var timeout=20 > out.txt 2>&1 || code=$?
+          cat out.txt; [ $code = 1 ]; grep -q "health_check.timeout 20 is not smaller" out.txt
+      # The mistake that 0.1.2 made: only the tag of an old cluster changes. The other two resources have to be found still
+      - run: |
+          mkdir e && cp tests/fixtures/existing/main.tf e/ && cp tests/fixtures/existing/state.json e/terraform.tfstate && cd e
+          cat > preflight.tf <<'T'
+          terraform {
+            required_providers {
+              preflight = { source = "badmintoncryer/preflight" }
+            }
+          }
+          data "preflight_check" "this" {}
+          T
+          terraform init -input=false -no-color > /dev/null
+          code=0; terraform plan -no-color -input=false -refresh=false > out.txt 2>&1 || code=$?
+          cat out.txt; [ $code = 1 ]
+          grep -q "aws_eks_cluster.new" out.txt; grep -q "aws_lb_target_group.slower" out.txt
+          ! grep "no longer creates" out.txt | grep -q "aws_eks_cluster.old"
+      # New in 0.1.5: rules that need several resources together
+      - run: |
+          mkdir s && cd s
+          cat > main.tf <<'T'
+          terraform {
+            required_providers {
+              preflight = { source = "badmintoncryer/preflight" }
+            }
+          }
+          provider "aws" {
+            region                      = "us-east-1"
+            access_key                  = "fake"
+            secret_key                  = "fake"
+            skip_credentials_validation = true
+            skip_requesting_account_id  = true
+            skip_metadata_api_check     = true
+          }
+          data "preflight_check" "this" {}
+          resource "aws_route53_zone" "z" {
+            name = "example.com"
+          }
+          resource "aws_route53_record" "simple" {
+            zone_id = aws_route53_zone.z.id
+            name    = "a.example.com"
+            type    = "A"
+            ttl     = 60
+            records = ["192.0.2.1"]
+          }
+          resource "aws_route53_record" "weighted" {
+            zone_id        = aws_route53_zone.z.id
+            name           = "a.example.com"
+            type           = "A"
+            ttl            = 60
+            records        = ["192.0.2.2"]
+            set_identifier = "a"
+            weighted_routing_policy {
+              weight = 10
+            }
+          }
+          T
+          terraform init -input=false -no-color > /dev/null
+          code=0; terraform plan -no-color -input=false > out.txt 2>&1 || code=$?
+          cat out.txt; [ $code = 1 ]; grep -q "has both a simple record set and one with a routing policy" out.txt
+      # New in 0.1.5: other names of a resource, and rules written inside a security group
+      - run: |
+          mkdir n && cd n && sed '/^resource/,$d' ../s/main.tf > main.tf
+          cat >> main.tf <<'T'
+          resource "aws_alb" "one" {
+            name    = "one"
+            subnets = ["subnet-0123456789abcdef0"]
+          }
+          resource "aws_security_group" "in" {
+            name = "in"
+            ingress {
+              from_port   = 300
+              to_port     = 0
+              protocol    = "icmp"
+              cidr_blocks = ["10.0.0.0/8"]
+            }
+          }
+          T
+          terraform init -input=false -no-color > /dev/null
+          code=0; time terraform plan -no-color -input=false > out.txt 2>&1 || code=$?
+          cat out.txt; [ $code = 1 ]; grep -q "aws_alb.one" out.txt; grep -q "aws_security_group.in" out.txt
+      # The same checks as before a release, but with the provider from the Registry
+      - run: |
+          echo 'provider_installation { direct {} }' > ~/direct.tfrc
+          touch unused
+          p="$HOME/direct.tfrc"; if [ "$RUNNER_OS" = Windows ]; then p="$(cygpath -m "$p")"; fi
+          RC="$p" tests/provider.sh unused
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { ref: da2bab18cc4357a0c4d678964a584b6df681fc77, persist-credentials: false }
+      # The commit of v0.1.5. This repository takes actions by commit only
+      - uses: badmintoncryer/terraform-provider-preflight@da2bab18cc4357a0c4d678964a584b6df681fc77
+        with: { working-directory: tests/fixtures/accept, plan: tests/fixtures/accept/plan.json }
+      - id: reject
+        continue-on-error: true
+        uses: badmintoncryer/terraform-provider-preflight@da2bab18cc4357a0c4d678964a584b6df681fc77
+        with: { working-directory: tests/fixtures/reject, plan: tests/fixtures/reject/plan.json }
+      - run: '[ "${{ steps.reject.outcome }}" = failure ]'
+        shell: bash
