@@ -1,8 +1,10 @@
+pf-account-alternate-contact-phone-length
 pf-acm-ca-arn-format
 pf-acm-domain-name-cn-64-octets
 pf-acm-domain-name-format
 pf-acm-domain-validation-option-known-domain
 pf-acm-http-validation-unsupported
+pf-acm-import-certificate-single
 pf-acm-private-ca-no-export
 pf-acm-public-key-algorithm
 pf-acm-validation-domain-superdomain
@@ -455,6 +457,7 @@ pf-asg-predictive-metric-pair-xor-individual
 pf-asg-predictive-mq-dup-id-per-array
 pf-asg-predictive-mq-exactly-one-returndata
 pf-asg-predictive-requires-config
+pf-asg-scaling-process-case
 pf-asg-sched-capacity-fields-ordering
 pf-asg-sched-desiredcapacity-nonnegative
 pf-asg-sched-endtime-alone-requires-starttime-or-recurrence
@@ -1159,10 +1162,10 @@ pf-codebuild-source-version-identifier-must-match-source
 pf-codebuild-sourcecredential-basic-auth-bitbucket-only
 pf-codebuild-sourcecredential-codeconnections-arn
 pf-codebuild-sourcecredential-oauth-not-supported
-pf-codebuild-sourcecredential-one-per-server-type
 pf-codebuild-sourcecredential-secrets-manager-arn
 pf-codebuild-vpc-security-groups-max-5
 pf-codebuild-vpc-subnets-max-16
+pf-codecommit-approval-template-content
 pf-codecommit-kms-key-region
 pf-codecommit-trigger-branch-name-valid
 pf-codecommit-trigger-branches-max-10
@@ -1377,6 +1380,7 @@ pf-cognito-ui-customization-css-properties
 pf-cognito-ui-customization-requires-domain
 pf-cognito-user-attribute-update-requires-auto-verified
 pf-cognito-user-attribute-update-settings-enum
+pf-cognito-user-password-policy
 pf-cognito-user-pool-name
 pf-cognito-username-attributes-enum
 pf-cognito-verification-code-placeholder
@@ -1506,6 +1510,7 @@ pf-dynamodb-gsi-billing-throughput
 pf-dynamodb-gsi-projection-nonkey
 pf-dynamodb-import-csv-delimiter
 pf-dynamodb-import-format-options
+pf-dynamodb-item-key-schema
 pf-dynamodb-key-schema-same-attribute
 pf-dynamodb-kinesis-precision
 pf-dynamodb-kinesis-stream-region
@@ -1549,6 +1554,7 @@ pf-ec2-flow-log-destination-config
 pf-ec2-flow-log-format-fields
 pf-ec2-flow-log-transit-gateway-traffic-type
 pf-ec2-host-resource-group-tenancy
+pf-ec2-image-name-length
 pf-ec2-instance-ami-arch
 pf-ec2-instance-eni-exclusive
 pf-ec2-instance-ipv6-exclusive
@@ -1579,6 +1585,8 @@ pf-ec2-sg-ip-protocol-valid
 pf-ec2-sg-port-range
 pf-ec2-sg-rule-description
 pf-ec2-sg-rule-ports-required
+pf-ec2-spot-max-price-min
+pf-ec2-spot-options-combination
 pf-ec2-subnet-cidr-reservation-in-subnet
 pf-ec2-subnet-cidr-size
 pf-ec2-subnet-dns64-ipv6
@@ -2059,7 +2067,6 @@ pf-events-pattern-operator
 pf-events-pattern-or-exclusive
 pf-events-pattern-scalar-value
 pf-events-rule-cron-fields
-pf-events-rule-name-duplicate
 pf-events-rule-schedule-default-bus
 pf-events-rule-state-enum
 pf-events-target-arn-format
@@ -2246,6 +2253,7 @@ pf-grafana-ws-enum-values
 pf-grafana-ws-nac-id-prefix
 pf-grafana-ws-notification-destinations-enum
 pf-grafana-ws-saml-idp-metadata-source
+pf-iam-account-password-policy-max
 pf-iam-identity-policy-no-principal
 pf-iam-inline-policy-size
 pf-iam-managed-policy-count
@@ -2290,6 +2298,7 @@ pf-iam-policy-unknown-toplevel-field
 pf-iam-policy-version
 pf-iam-role-inline-policies-total-size
 pf-iam-slr-service-name-format
+pf-iam-ssh-public-key-rsa
 pf-iam-trust-policy-action-sts-only
 pf-iam-trust-policy-aws-principal-format
 pf-iam-trust-policy-cognito-condition
@@ -2354,6 +2363,8 @@ pf-kinesisanalytics-sql-runtime-unsupported
 pf-kinesisanalytics-zeppelin-note-json
 pf-kms-alias-name
 pf-kms-alias-target
+pf-kms-encrypt-plaintext-size
+pf-kms-grant-operations-symmetric
 pf-kms-key-policy-charset
 pf-kms-key-policy-lockout
 pf-kms-key-policy-size
@@ -2371,7 +2382,6 @@ pf-lambda-alias-version-weight-range
 pf-lambda-capacity-provider-arn-region
 pf-lambda-capacity-provider-json-log-only
 pf-lambda-capacity-provider-runtime
-pf-lambda-cfnresponse-import
 pf-lambda-code-s3-pair
 pf-lambda-code-signing-arn-region
 pf-lambda-code-signing-zip-only
@@ -2503,8 +2513,6 @@ pf-lambda-webfunction-endpoint-revision-unique
 pf-lambda-webfunction-endpoint-weights
 pf-lambda-zip-handler-required
 pf-lambda-zip-no-imageuri
-pf-lambda-zipfile-handler-missing
-pf-lambda-zipfile-handler-module
 pf-logs-account-policy-document-json
 pf-logs-account-policy-selection-criteria-prefix
 pf-logs-account-policy-selection-criteria-subscription
@@ -3138,6 +3146,10 @@ pf-s3-notification-event-name
 pf-s3-notification-fifo-queue
 pf-s3-notification-fifo-topic
 pf-s3-notification-overlapping-filters
+pf-s3-object-acl-disabled
+pf-s3-object-key-length
+pf-s3-object-kms-key-needs-aws-kms
+pf-s3-object-metadata-size
 pf-s3-objectlock-requires-versioning
 pf-s3-objectlock-retention-days-years-exclusive
 pf-s3-objectlock-versioning-suspended
@@ -3242,7 +3254,6 @@ pf-servicediscovery-service-dnsconfig-in-http-namespace
 pf-servicediscovery-service-dnsrecord-type-combination
 pf-servicediscovery-service-dnsrecord-type-duplicate
 pf-servicediscovery-service-healthcheck-in-private-namespace
-pf-servicediscovery-service-healthcheck-requires-failure-threshold
 pf-servicediscovery-service-http-type-with-dnsconfig
 pf-servicediscovery-service-name-case-collision
 pf-servicediscovery-service-name-duplicate-in-namespace
@@ -3345,6 +3356,7 @@ pf-sqs-redrive-allow-policy
 pf-sqs-redrive-arn-region
 pf-sqs-redrive-policy
 pf-sqs-sse-exclusive
+pf-ssm-activation-role-trust
 pf-ssm-association-automation-single-target
 pf-ssm-association-document
 pf-ssm-association-schedule
@@ -3510,7 +3522,6 @@ pf-wafv2-ipset-addresses
 pf-wafv2-label-syntax
 pf-wafv2-logging-destination
 pf-wafv2-logging-filter-condition
-pf-wafv2-logging-unique
 pf-wafv2-managed-rule-group
 pf-wafv2-metric-name-reserved
 pf-wafv2-name-unique
@@ -3541,3 +3552,4 @@ pf-xray-samplingrule-name-unique
 pf-xray-samplingrule-resource-arn-format
 pf-xray-samplingrule-version-must-be-1
 pf-xray-samplingrule-version-required
+tf-s3-object-tag-limit
