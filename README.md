@@ -154,7 +154,7 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
-- uses: badmintoncryer/terraform-provider-preflight@v0.1.4
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.5
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
@@ -167,7 +167,7 @@ see [action.yml](action.yml). The tag or commit you pin is the version that runs
 version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
-required_version = "0.1.4"                            # refuse to run with any other version
+required_version = "0.1.5"                            # refuse to run with any other version
 exclude          = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
 enforce          = false                              # report only, always exit 0
 ```
@@ -209,6 +209,8 @@ action.yml, action/      the GitHub Action
 $ cargo test                        # compares the output for tests/fixtures/*; UPDATE=1 rewrites it
 $ tests/plan-fixtures.sh            # rebuilds the plans (needs terraform, not AWS)
 ```
+
+With `CARGO_PROFILE_RELEASE_LTO=off`, a release build after a change takes about 10 seconds instead of a minute. CI does the same.
 
 `tests/fixtures/reject` holds 15 settings that we applied to a real account; AWS rejected all 15. `accept` holds the corrected
 versions, which were all created.

@@ -283,12 +283,20 @@ fn parts(m: &Value, vals: &Value) -> Vec<(Value, Option<(String, usize)>)> {
         })
         .collect()
 }
-/// The resources that one refers to or that refer to it, and those that share such a resource with it
-fn near_by<'a>(props: &'a BTreeMap<String, BTreeSet<String>>, l: &str) -> BTreeSet<&'a str> {
+/// The resources that one refers to or that refer to it, and those that share such a resource with it.
+/// A list that separate resources add to only counts for a rule that reads it
+fn near_by<'a>(
+    props: &'a BTreeMap<String, BTreeSet<(String, Option<String>)>>,
+    l: &str,
+    reads: &BTreeSet<String>,
+) -> BTreeSet<&'a str> {
     let hop = |from: &BTreeSet<&'a str>| {
         let mut to = from.clone();
         for (a, bs) in props {
-            for b in bs {
+            for (b, list) in bs {
+                if list.as_ref().is_some_and(|p| !reads.contains(p)) {
+                    continue;
+                }
                 if from.contains(a.as_str()) {
                     to.insert(b);
                 }
@@ -437,13 +445,58 @@ fn wording(s: &str) -> String {
         .fold(s.to_string(), |s, (re, to)| re.replace_all(&s, *to).into())
 }
 
+/// The bundled schemas. The engine asks for them, and they take a while to load
+fn schemas() -> &'static SchemaValidator {
+    static S: OnceLock<SchemaValidator> = OnceLock::new();
+    S.get_or_init(SchemaValidator::default)
+}
+/// Loads what every check needs, whatever is in the plan
+pub fn warm_up() {
+    data();
+    schemas();
+}
+
+/// The engines of one check by the rules in them. Compiling the rules takes longer than running them, and every pass has the same ones
+#[derive(Default)]
+struct Engines(Vec<(Vec<(String, String)>, RegoEngine)>);
+impl Engines {
+    fn get(&mut self, rules: Vec<(String, String)>) -> Result<&RegoEngine> {
+        let i = match self.0.iter().position(|(r, _)| *r == rules) {
+            Some(i) => i,
+            None => {
+                let custom_rules = rules
+                    .iter()
+                    .cloned()
+                    .map(|(name, content)| ExternalRuleSource { name, content })
+                    .collect();
+                let e = RegoEngine::new_external_only(EngineConfig {
+                    custom_rules,
+                    ..Default::default()
+                })?;
+                self.0.push((rules, e));
+                self.0.len() - 1
+            }
+        };
+        Ok(&self.0[i].1)
+    }
+}
+
 pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -> Result<Report> {
     let tree = Tree::load(dir);
-    let mut rep = pass(plan, dir, &tree, exclude, warn, Maybe::Written)?;
+    let mut engines = Engines::default();
+    let mut rep = pass(
+        &mut engines,
+        plan,
+        dir,
+        &tree,
+        exclude,
+        warn,
+        Maybe::Written,
+    )?;
     // A value that came through a variable may be null, which means not written. Keep only findings that occur either way
     let key = |f: &Finding| (f.rule.clone(), f.address.clone(), f.message.clone());
     if !rep.findings.is_empty() {
-        let other = pass(plan, dir, &tree, exclude, warn, Maybe::Absent)?;
+        let other = pass(&mut engines, plan, dir, &tree, exclude, warn, Maybe::Absent)?;
         let both: BTreeMap<_, _> = other.findings.iter().map(|f| (key(f), f.error)).collect();
         rep.findings.retain_mut(|f| {
             let error = both.get(&key(f));
@@ -457,7 +510,15 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
     }
     // What AWS already has with the same problem, it took once. A change of something else, like a tag, does not bring it up again
     if let Some(now) = as_it_is(plan, &rep.findings) {
-        let old = pass(&now, dir, &tree, exclude, warn, Maybe::Written)?;
+        let old = pass(
+            &mut engines,
+            &now,
+            dir,
+            &tree,
+            exclude,
+            warn,
+            Maybe::Written,
+        )?;
         let old: BTreeSet<_> = old.findings.iter().map(key).collect();
         rep.findings.retain(|f| !old.contains(&key(f)));
     }
@@ -484,6 +545,7 @@ fn as_it_is(plan: &Value, findings: &[Finding]) -> Option<Value> {
 }
 
 fn pass(
+    engines: &mut Engines,
     plan: &Value,
     dir: &Path,
     tree: &Tree,
@@ -710,14 +772,24 @@ fn pass(
             }
         }
     }
-    // Which resource refers to which
-    let props: BTreeMap<String, BTreeSet<String>> = info
+    // Which resource refers to which, and the property if separate resources add to it
+    let props: BTreeMap<String, BTreeSet<(String, Option<String>)>> = info
         .iter()
         .filter(|(_, i)| i.ct.is_some())
         .map(|(l, i)| {
-            let mut to = BTreeSet::new();
-            refs(&i.props, &mut to);
-            (l.clone(), to)
+            let top = |s: &str| s.split(['.', '[']).next().unwrap_or("").to_string();
+            let grown = |p: &str| {
+                let mut from = i.src.iter().filter(|(c, _)| top(c) == p);
+                from.any(|(_, t)| rs[i.i].grown.iter().any(|g| g.list == top(t)))
+            };
+            let mut all = BTreeSet::new();
+            for (p, v) in i.props.as_object().into_iter().flatten() {
+                let mut to = BTreeSet::new();
+                refs(v, &mut to);
+                let list = grown(p).then(|| p.clone());
+                all.extend(to.into_iter().map(|t| (t, list.clone())));
+            }
+            (l.clone(), all)
         })
         .collect();
     // Load only the rules about types that occur
@@ -759,7 +831,6 @@ fn pass(
         s.push_str(r["rego"].as_str().unwrap());
         s.push('\n');
     }
-    let sv = SchemaValidator::default();
     for (place, mut res) in docs {
         // Only when all of it goes to one account
         let mut owner = owners.remove(&place).unwrap_or_default().into_iter();
@@ -783,36 +854,32 @@ fn pass(
             .chain((1..=n).map(|i| format!("{UNKNOWN}{i}")))
             .map(|k| (k, json!({"Type": "String"})))
             .collect();
-        let mut custom: Vec<ExternalRuleSource> = d
-            .libs
-            .iter()
-            .map(|(n, c)| ExternalRuleSource {
-                name: n.clone(),
-                content: c.clone(),
-            })
-            .collect();
-        custom.extend(by_service.iter().map(|(s, c)| ExternalRuleSource {
-            name: format!("_pf_service_{s}"),
-            content: c.clone(),
-        }));
+        let mut custom = d.libs.clone();
+        custom.extend(
+            by_service
+                .iter()
+                .map(|(s, c)| (format!("_pf_service_{s}"), c.clone())),
+        );
         let known = [
             region.map(|r| format!("deploy_region := {}\n", json!(r))),
             account.map(|a| format!("deploy_account := {}\n", json!(a))),
         ];
-        custom.push(ExternalRuleSource {
-            name: "_pf_deploy_environment".into(),
-            content: known.into_iter().flatten().fold(
+        custom.push((
+            "_pf_deploy_environment".into(),
+            known.into_iter().flatten().fold(
                 "package cdk_preflight\n\nimport rego.v1\n\n".into(),
                 |s, l| s + &l,
             ),
-        });
-        let e = RegoEngine::new_external_only(EngineConfig {
-            custom_rules: custom,
-            ..Default::default()
-        })?;
+        ));
+        let e = engines.get(custom)?;
         let doc = serde_json::to_vec(&json!({"Resources": res, "Parameters": params}))?;
-        let out =
-            validate_bytes_with_path(&e, &sv, &doc, ValidateConfig::default(), "plan.json".into())?;
+        let out = validate_bytes_with_path(
+            e,
+            schemas(),
+            &doc,
+            ValidateConfig::default(),
+            "plan.json".into(),
+        )?;
         for x in out
             .diagnostics
             .iter()
@@ -860,10 +927,14 @@ fn pass(
                 if gone
                     || !reads.is_disjoint(&inf.blank)
                     || several
-                        && near_by(&props, x.entity.as_ref().map_or("", |e| &e.logical_id))
-                            .iter()
-                            .filter_map(|l| info.get(*l))
-                            .any(blind)
+                        && near_by(
+                            &props,
+                            x.entity.as_ref().map_or("", |e| &e.logical_id),
+                            reads,
+                        )
+                        .iter()
+                        .filter_map(|l| info.get(*l))
+                        .any(blind)
                 {
                     continue;
                 }

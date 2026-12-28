@@ -162,6 +162,30 @@ resource "aws_iam_role_policy_attachment" "bad_elsewhere" {
   role       = "made-elsewhere"
   policy_arn = "arn:aws-cn:iam::aws:policy/ReadOnlyAccess"
 }
+# What is unknown about the role says nothing about the policy that is attached to it
+resource "aws_iam_role" "good_later" {
+  name = "good-later"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "events.amazonaws.com" }
+      Condition = { ArnEquals = { "aws:SourceArn" = aws_sqs_queue.q.arn } }
+    }]
+  })
+}
+resource "aws_iam_policy" "bad" {
+  name = "bad"
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = "sqs:SendMessage", Resource = "orders" }]
+  })
+}
+resource "aws_iam_role_policy_attachment" "good_later" {
+  role       = aws_iam_role.good_later.name
+  policy_arn = aws_iam_policy.bad.arn
+}
 resource "aws_iam_policy_attachment" "bad" {
   name       = "bad"
   roles      = [aws_iam_role.good.name, "made-elsewhere"]

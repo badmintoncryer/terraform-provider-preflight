@@ -3,7 +3,7 @@
 //! The data source is read in the middle of a plan, when the full result is not known yet. So it runs plan once more with the
 //! arguments of the parent terraform (without locking the state or refreshing from AWS) and applies the rules to the result.
 //! Findings are returned as errors, which stops both plan and apply before any resource is created.
-use crate::{check, data::data, report::Finding, terraform_json};
+use crate::{check, data::data, report::Finding, shared, terraform_json};
 use anyhow::{Context, Result, bail};
 use prost::Message;
 use serde_json::{Value, json};
@@ -309,44 +309,57 @@ fn plan_again() -> Result<Option<Value>> {
     };
     let tmp = Temp::new()?;
     let file = tmp.0.join("plan");
-    let mut c = terraform(exe);
+    let mut given = vec![];
     // When the parent is apply, also pass on the variables given to apply through the environment
     if parent.cmd().iter().any(|a| a == "apply")
         && let Some(v) = std::env::var_os("TF_CLI_ARGS_apply")
     {
-        let given: Vec<OsString> = ["terraform", "apply"].map(OsString::from).into();
+        let apply: Vec<OsString> = ["terraform", "apply"].map(OsString::from).into();
         let words = v
             .to_string_lossy()
             .split_whitespace()
             .map(OsString::from)
             .collect::<Vec<_>>();
-        if let Parent::Plan(a) = parent_args(&[given, words].concat()) {
-            c.args(["plan"]).args(a);
-        } else {
-            c.arg("plan");
+        if let Parent::Plan(a) = parent_args(&[apply, words].concat()) {
+            given = a;
         }
-    } else {
-        c.arg("plan");
     }
-    c.args(&args);
+    given.extend(args.iter().cloned());
     if cfg!(windows)
         && let Some(state) = local_state(&args)
     {
         let copy = tmp.0.join("state");
         copy_state(&state, &copy)?;
-        c.arg(format!("-state={}", copy.display()));
+        given.push(format!("-state={}", copy.display()).into());
     }
-    let r = c
-        .args([
-            "-input=false",
-            "-lock=false",
-            "-refresh=false",
-            "-no-color",
-            "-detailed-exitcode",
-        ])
-        .arg(format!("-out={}", file.display()))
-        .output()
-        .context("could not run terraform plan")?;
+    let plan = |aws: Option<&str>| {
+        let mut c = terraform(exe);
+        if let Some(a) = aws {
+            c.env(shared::VAR, a);
+        }
+        c.arg("plan")
+            .args(&given)
+            .args([
+                "-input=false",
+                "-lock=false",
+                "-refresh=false",
+                "-no-color",
+                "-detailed-exitcode",
+            ])
+            .arg(format!("-out={}", file.display()))
+            .output()
+            .context("could not run terraform plan")
+    };
+    let mut aws = shared::Aws::start(&tmp.0, terraform);
+    let one = aws.is_some() && shared::one_setup(Path::new("."));
+    if one && aws.as_mut().is_some_and(|a| a.address().is_none()) {
+        aws = None;
+    }
+    let mut r = plan(aws.as_mut().filter(|_| one).and_then(|a| a.address()))?;
+    if one && aws.is_some() && !matches!(r.status.code(), Some(0 | 2)) {
+        aws = None;
+        r = plan(None)?;
+    }
     // No changes, so there is nothing that could fail
     if r.status.code() == Some(0) {
         return Ok(None);
@@ -366,6 +379,14 @@ fn plan_again() -> Result<Option<Value>> {
             .unwrap_or("no message")
             .to_string();
         bail!("terraform plan failed when it was run again for the check:\n{first}");
+    }
+    // Here only the schemas are needed, so it does not matter how the provider is set up
+    if let Some(a) = aws.as_mut().and_then(|a| a.address()) {
+        let mut c = terraform(exe);
+        c.env(shared::VAR, a);
+        if let Ok(v) = terraform_json(c, Path::new("."), &file) {
+            return Ok(Some(v));
+        }
     }
     terraform_json(terraform(exe), Path::new("."), &file).map(Some)
 }
@@ -444,6 +465,8 @@ fn read(config: &Value) -> Vec<Diagnostic> {
     }
     let warn = config["enforce"] == json!(false);
     let run = || -> Result<Vec<Diagnostic>> {
+        // The plan takes seconds, so this is ready when it is done
+        let _ = std::thread::Builder::new().spawn(check::warm_up);
         let Some(plan) = plan_again()? else {
             return Ok(vec![]);
         };
