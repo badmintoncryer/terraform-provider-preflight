@@ -4,9 +4,6 @@
 off:
   pf-secretsmanager-rotation-lambda: Secrets managed by AWS need no rotation_lambda_arn, and a plan does not tell them apart
   pf-appsync-fn-vtl-requires-function-version: The provider sends an empty function_version, and it is not confirmed that this fails
-  pf-lambda-zipfile-handler-missing: filename is the path of a ZIP file, unlike ZipFile in CloudFormation, which is the code itself
-  pf-lambda-zipfile-handler-module: Same as above
-  pf-lambda-cfnresponse-import: Same as above
   pf-elbv2-tg-lambda-no-vpc: The provider does not send vpc_id when the target is a Lambda function
   pf-elbv2-tg-attr-dereg-delay-lambda: The provider does not send deregistration_delay when the target is a Lambda function
   pf-s3-bucket-namespace-account-regional-name: In Terraform, a name of the required form can be written directly in bucket
@@ -20,11 +17,9 @@ off:
   pf-asg-lifecyclehook-name-duplicate-rejected: Same as above, so the second hook replaces the first
   pf-asg-lifecyclehook-rolearn-requires-target: Same as above, and it is not confirmed that PutLifecycleHook refuses it
   pf-msk-tls-enabled-requires-ca-list: The provider sets Enabled itself, from whether certificate_authority_arns has anything in it
-  pf-codebuild-sourcecredential-one-per-server-type: The provider replaces the credential that is there
   pf-route53profiles-profileresourceassociation-duplicate-resource: Comes from the resource handler of CloudFormation
   pf-ec2-flow-log-transit-gateway-traffic-type: The provider leaves traffic_type out for a transit gateway
   pf-lambda-layer-cross-account-needs-permission: Nearly always a public layer, such as Klayers or the AWS SDK for pandas, and a plan does not show who may use a layer
-  pf-wafv2-logging-unique: The provider calls PutLoggingConfiguration, which replaces the configuration instead of failing
   pf-dynamodb-global-table-attribute-definitions: The rule for AWS::DynamoDB::Table covers it, as the table is one resource in Terraform
   pf-dynamodb-global-table-lsi-count: Same as above
   pf-dynamodb-global-table-name-length: Same as above
@@ -36,12 +31,10 @@ off:
   pf-route53-recordsetgroup-max-32000-chars: Same as above
   # Limits of CloudFormation or its resource handlers, not of the AWS API that the provider calls
   pf-ssm-parameter-enums: SecureString is only impossible in CloudFormation
-  pf-events-rule-name-duplicate: The provider calls PutRule, which updates a rule of the same name instead of failing
   pf-cloudfront-origin-config-required: The provider adds an empty s3_origin_config when an origin has none
   pf-elasticache-replication-group-clusters: Automatic failover is off by default in the provider, and on in CloudFormation
   pf-networkfirewall-rulegroup-rulegroup-required: The provider also takes the rules as text, in rules
   pf-scheduler-date-format: The provider takes a date without milliseconds
-  pf-servicediscovery-service-healthcheck-requires-failure-threshold: Only the CloudFormation handler needs it
   pf-mediaconvert-q-pricingplan-enum: The provider can create a reserved queue
   pf-mediaconvert-q-reserved-needs-plan: Same as above
   pf-bedrock-bda-project-blueprint-stage: About blueprints that CloudFormation manages
