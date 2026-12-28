@@ -68,6 +68,16 @@ for bad in b a; do
   must "Error: aws_lb_target_group.$bad: "
   if [ "$(grep -c '^Error: ' out.txt)" != 1 ]; then cat out.txt; exit 1; fi
 done
+
+say "a module that sets up the AWS provider itself, called for two regions"
+mkdir -p "$work/twice/m" && cd "$work/twice"
+{ echo 'variable "region" {}'; setup "" x | sed 's/"x"/var.region/'; target t ""; } > m/main.tf
+cp "$work/alias/check.tf" .
+printf 'module "a" {\n  source = "./m"\n  region = "us-east-1"\n}\nmodule "b" {\n  source = "./m"\n  region = "eu-west-1"\n}\n' > main.tf
+"$tf" init -input=false > /dev/null
+if "$tf" plan -no-color > out.txt 2>&1; then cat out.txt; exit 1; fi
+must "Error: module.b.aws_lb_target_group.t: "
+if [ "$(grep -c '^Error: ' out.txt)" != 1 ]; then cat out.txt; exit 1; fi
 if [ "$os" != windows ] && ps -A -o args | grep "^$work.*terraform-provider-aws\|^\.terraform/.*terraform-provider-aws"; then echo "a provider was left behind"; exit 1; fi
 
 say "a replacement that would fail after the old one is gone (the state is read, in a workspace)"
