@@ -1,0 +1,13 @@
+
+ERROR tests/fixtures/existing/main.tf:22  aws_eks_cluster.new
+  EKS no longer creates clusters on Kubernetes 1.29 ("unsupported Kubernetes version 1.29")
+  fix: Move to a version EKS still offers (1.31 was the oldest on 2026-12-10)
+  rule: pf-eks-cluster-version-unsupported
+
+ERROR tests/fixtures/existing/main.tf:33  aws_lb_target_group.slower
+  health_check.timeout 20 is not smaller than health_check.interval 10 ("Health check timeout '20' must be smaller than the interval '10'")
+  fix: Keep the timeout strictly below the interval
+  rule: pf-elbv2-hc-timeout-interval
+
+3 resources, 78 rules checked: 2 errors, 0 warnings
+9 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

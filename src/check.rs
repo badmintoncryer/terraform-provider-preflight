@@ -5,6 +5,7 @@ use crate::{
     hcl::{self, Tree},
     plan::{self, Maybe, id, native},
     report::{Finding, Report},
+    shapes,
 };
 use anyhow::Result;
 use cloudformation_validate::{
@@ -37,6 +38,13 @@ fn missing_in(m: &Value, vals: &Value, cfg: Option<&Value>, at: &str) -> Vec<Str
                 .values()
                 .map(|t| strip(t.as_str().unwrap()))
         }))
+        .chain(
+            m["keyed"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|k| strip(k["t"].as_str().unwrap())),
+        )
         .collect();
     let f: &[&str] = match m["fn"].as_str() {
         Some("ddb") => &[
@@ -47,7 +55,30 @@ fn missing_in(m: &Value, vals: &Value, cfg: Option<&Value>, at: &str) -> Vec<Str
         ],
         Some("lbcond") => &["condition"],
         Some("firehose") => &["destination"],
+        Some("s3notif") => &["+notif.queue", "+notif.topic", "+notif.lambda_function"],
+        Some("keyspaces") => &["schema_definition"],
+        Some("memory") => &["+strategy."],
+        Some("budget") => &["notification.subscriber_"],
+        Some("sg") => &["ingress", "egress"],
+        Some("apigwstage") => &["+set."],
+        Some("globaltable") => &["replica"],
+        Some("waf") => &["rule.statement"],
+        Some("mfas") => &[
+            "software_token_mfa_configuration",
+            "email_mfa_configuration",
+        ],
         _ => &[],
+    };
+    let actions: Vec<&str>;
+    let f = if m["fn"] == "iotrule" {
+        actions = shapes::ACTIONS
+            .iter()
+            .map(|(t, _)| *t)
+            .chain(["error_action"])
+            .collect();
+        &actions[..]
+    } else {
+        f
     };
     static IG: OnceLock<Regex> = OnceLock::new();
     let ig = IG.get_or_init(|| Regex::new(r"^(tags_all|region|timeouts|name_prefix|skip_|force_|wait_for|apply_immediately|id$|expected_bucket_owner|lifecycle|depends_on|triggers)").unwrap());
@@ -120,7 +151,17 @@ fn refs(v: &Value, out: &mut BTreeSet<String>) {
     }
 }
 /// What AWS accepts although the rule says otherwise. near gives the resources that this one refers to
-fn fine<'a>(rule: &str, message: &str, own: &Value, near: impl Fn() -> Vec<&'a Value>) -> bool {
+fn fine<'a>(
+    rule: &str,
+    message: &str,
+    own: &Value,
+    made: &Value,
+    near: impl Fn() -> Vec<&'a Value>,
+) -> bool {
+    let list = |v: &Value| match v {
+        Value::Array(a) => a.clone(),
+        v => vec![v.clone()],
+    };
     match rule {
         // One subnet is enough in a Local Zone and on an Outpost
         "pf-elbv2-alb-subnet-count" => near().iter().any(|v| {
@@ -131,10 +172,48 @@ fn fine<'a>(rule: &str, message: &str, own: &Value, near: impl Fn() -> Vec<&'a V
         "pf-route53-hostedzone-name-tld" => own["vpc"].is_array(),
         // The older form of the EC2 actions, which PutMetricAlarm still documents
         "pf-cloudwatch-alarm-action-vendor" => message.contains("'swf'"),
+        // A Deny with a condition, such as the usual one for requests without TLS, leaves the way open for others
+        "pf-efs-file-system-policy" => {
+            message.starts_with("the policy denies ")
+                && list(&made["FileSystemPolicy"]["Statement"])
+                    .iter()
+                    .all(|s| s["Effect"] != "Deny" || s["Condition"].is_object())
+        }
+        // An empty Sid is like none, and the older aws_iam_policy_document writes one in every statement
+        "pf-iam-policy-duplicate-sid" => message.starts_with("Sid '' "),
+        // The policy may be an argument of the bucket, in the older form
+        "pf-cloudtrail-trail-s3-bucket-policy-missing" => {
+            near().iter().any(|v| !v["policy"].is_null())
+        }
         // The documentation does not allow a wildcard as the last label, but it is in use
         "pf-elbv2-rule-host-header-format" => message.contains(".*'"),
         _ => false,
     }
+}
+/// A rule that misses another resource says nothing when one of that type is there and it is not known what it belongs to
+fn elsewhere(rule: &str, rs: &[plan::Res]) -> bool {
+    let (ty, by) = match rule {
+        "pf-cloudtrail-trail-s3-bucket-policy-missing" => ("aws_s3_bucket_policy", "bucket"),
+        "pf-iot-rule-lambda-permission" => ("aws_lambda_permission", "function_name"),
+        "pf-lambda-efs-mount-target-every-az" => ("aws_efs_mount_target", "subnet_id"),
+        "pf-apigwv2-stage-route-settings-key" => ("aws_apigatewayv2_route", "route_key"),
+        _ => return false,
+    };
+    rs.iter()
+        .any(|r| r.ty == ty && r.vals[by] == convert::unknown())
+}
+/// Whether a resource may wait for something that its own module does not show
+fn waits(plan: &Value, r: &plan::Res) -> bool {
+    let text = r.cfg.map(|c| c.to_string()).unwrap_or_default();
+    if text.contains("\"module.") || text.contains("\"local.") {
+        return true;
+    }
+    let mut m = &plan["configuration"]["root_module"];
+    r.mkey.split('.').filter(|k| !k.is_empty()).any(|k| {
+        let call = &m["module_calls"][k];
+        m = &call["module"];
+        call["depends_on"].is_array()
+    })
 }
 /// Replaces what is unknown, and what refers to something that is not in the list
 fn blur(v: &mut Value, here: Option<&BTreeSet<String>>, new: &mut impl FnMut() -> Value) {
@@ -232,7 +311,10 @@ fn rename(
     }
     static W: OnceLock<Regex> = OnceLock::new();
     let w = W.get_or_init(|| {
-        Regex::new(r"(?:[A-Z][A-Za-z0-9]*\.)*([A-Z][A-Za-z0-9]{4,})\b|\bTf\d+R(?:es|aw)\b").unwrap()
+        Regex::new(
+            r"(?:[A-Z][A-Za-z0-9]*\.)*([A-Z][A-Za-z0-9]{4,})\b|\bTf\d+(?:Res|Raw|With\d*|Group)\b",
+        )
+        .unwrap()
     });
     w.replace_all(msg, |c: &Captures| {
         if let Some(a) = names.get(&c[0]) {
@@ -297,8 +379,8 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
     let tree = Tree::load(dir);
     let mut rep = pass(plan, dir, &tree, exclude, warn, Maybe::Written)?;
     // A value that came through a variable may be null, which means not written. Keep only findings that occur either way
+    let key = |f: &Finding| (f.rule.clone(), f.address.clone(), f.message.clone());
     if !rep.findings.is_empty() {
-        let key = |f: &Finding| (f.rule.clone(), f.address.clone(), f.message.clone());
         let other = pass(plan, dir, &tree, exclude, warn, Maybe::Absent)?;
         let both: BTreeMap<_, _> = other.findings.iter().map(|f| (key(f), f.error)).collect();
         rep.findings.retain_mut(|f| {
@@ -311,7 +393,32 @@ pub fn check(plan: &Value, dir: &Path, exclude: &BTreeSet<String>, warn: bool) -
             error.is_some()
         });
     }
+    // What AWS already has with the same problem, it took once. A change of something else, like a tag, does not bring it up again
+    if let Some(now) = as_it_is(plan, &rep.findings) {
+        let old = pass(&now, dir, &tree, exclude, warn, Maybe::Written)?;
+        let old: BTreeSet<_> = old.findings.iter().map(key).collect();
+        rep.findings.retain(|f| !old.contains(&key(f)));
+    }
     Ok(rep)
+}
+
+/// The plan with only the resources that stay, and with the values that they have now. None when no finding is about one
+fn as_it_is(plan: &Value, findings: &[Finding]) -> Option<Value> {
+    let stays = |r: &Value| {
+        let a = &r["change"]["actions"];
+        *a == json!(["no-op"]) || *a == json!(["update"])
+    };
+    let all = plan["resource_changes"].as_array()?;
+    all.iter()
+        .find(|r| stays(r) && findings.iter().any(|f| r["address"] == *f.address))?;
+    let mut now = plan.clone();
+    let list = now["resource_changes"].as_array_mut()?;
+    list.retain(stays);
+    for r in list {
+        r["change"]["after"] = r["change"]["before"].clone();
+        r["change"]["after_unknown"] = json!({});
+    }
+    Some(now)
 }
 
 fn pass(
@@ -326,8 +433,15 @@ fn pass(
     let rs = plan::resources(plan, tree, d, maybe);
     let child = plan::children(d);
     let mut inv: HashMap<&str, Vec<&str>> = HashMap::new();
-    for (ct, m) in &d.map {
+    for (ct, m) in d.map.iter().filter(|(_, m)| m["beside"].is_null()) {
         inv.entry(m["tf"].as_str().unwrap()).or_default().push(ct)
+    }
+    let mut beside: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (ct, m) in d.map.iter().filter(|(_, m)| m["beside"].is_string()) {
+        beside
+            .entry(m["tf"].as_str().unwrap())
+            .or_default()
+            .push(ct)
     }
     struct Info {
         i: usize,
@@ -341,10 +455,13 @@ fn pass(
         blank: BTreeSet<String>,
         /// Some of it is not known until apply, and the rules cannot see that
         opaque: bool,
+        /// The resources that this one stands for
+        of: Vec<String>,
     }
     let mut info: HashMap<String, Info> = HashMap::new();
     let mut names = HashMap::new();
     let mut docs: BTreeMap<(Option<String>, &str), Map<String, Value>> = BTreeMap::new();
+    let mut owners: BTreeMap<(Option<String>, &str), BTreeSet<Option<&String>>> = BTreeMap::new();
     let mut rep = Report {
         findings: vec![],
         resources: rs.len(),
@@ -357,7 +474,12 @@ fn pass(
     let mut types: BTreeSet<String> = BTreeSet::new();
     for (i, r) in rs.iter().enumerate() {
         let place = r.region.as_ref().map_or(r.place.as_str(), |_| "");
-        let doc = docs.entry((r.region.clone(), place)).or_default();
+        let here = (r.region.clone(), place);
+        owners
+            .entry(here.clone())
+            .or_default()
+            .insert(r.account.as_ref());
+        let doc = docs.entry(here).or_default();
         names.insert(id(i), r.addr.to_string());
         names.insert(native(i), r.addr.to_string());
         let raw: Map<String, Value> = r
@@ -381,6 +503,7 @@ fn pass(
                 unk: vec![],
                 blank: BTreeSet::new(),
                 opaque: false,
+                of: vec![],
             },
         );
         let best = inv.get(r.ty).and_then(|l| {
@@ -397,48 +520,112 @@ fn pass(
             }
             continue;
         };
-        let m = &d.map[*ct];
-        let o = convert::to_cfn(m, &r.vals);
-        let mut miss = missing(m, &r.vals, r.cfg);
-        miss.retain(|x| !r.defaults.contains(x));
-        if !o.unk.is_empty() {
-            rep.opaque.push((r.addr.into(), o.unk.clone()))
+        // Some of what is one resource here is several in CloudFormation
+        let more = beside.get(r.ty).into_iter().flatten().filter(|ct| {
+            let mut there = vec![];
+            let at = convert::segs(d.map[**ct]["beside"].as_str().unwrap());
+            convert::walk(&r.vals, &at, &mut vec![], true, &mut there);
+            !there.is_empty()
+        });
+        for (n, ct) in std::iter::once(ct).chain(more).enumerate() {
+            let own = if n == 0 {
+                id(i)
+            } else {
+                format!("Tf{i}With{n}")
+            };
+            names.insert(own.clone(), r.addr.to_string());
+            let m = &d.map[*ct];
+            let o = convert::to_cfn(m, &r.vals, &id(i));
+            let mut miss = missing(m, &r.vals, r.cfg);
+            miss.retain(|x| !r.defaults.contains(x));
+            if !o.unk.is_empty() && n == 0 {
+                rep.opaque.push((r.addr.into(), o.unk.clone()))
+            }
+            let opaque = !o.unk.is_empty() || !r.vague.is_empty();
+            miss.extend(o.unk.iter().cloned());
+            miss.extend(r.vague.iter().chain(&r.loose).cloned());
+            // The same for the separate resources that were brought into this one
+            for (key, k) in &r.kids {
+                let link = m["children"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|c| c["as"].as_str() == key.strip_prefix('+'))
+                    .find_map(|c| c["link"].as_str())
+                    .unwrap_or("");
+                let mut l = missing_in(m, &rs[*k].vals, rs[*k].cfg, key);
+                l.retain(|x| {
+                    let own = x.strip_prefix(&format!("{key}."));
+                    !own.is_some_and(|o| {
+                        link.split('|').any(|l| l == o) || rs[*k].defaults.iter().any(|d| d == o)
+                    })
+                });
+                miss.extend(l)
+            }
+            types.insert(ct.to_string());
+            let after: Vec<String> = r.after.iter().map(|i| id(*i)).collect();
+            doc.insert(
+                own.clone(),
+                json!({"Type": ct, "Properties": o.props, "DependsOn": after}),
+            );
+            info.insert(
+                own,
+                Info {
+                    i,
+                    ct: Some(ct.to_string()),
+                    src: o.src,
+                    props: o.props,
+                    miss,
+                    unk: o.unk,
+                    blank: o.blank,
+                    opaque,
+                    of: vec![],
+                },
+            );
         }
-        let opaque = !o.unk.is_empty() || !r.vague.is_empty();
-        miss.extend(o.unk.iter().cloned());
-        miss.extend(r.vague.iter().cloned());
-        // The same for the separate resources that were brought into this one
-        for (key, k) in &r.kids {
-            let link = m["children"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|c| c["as"].as_str() == key.strip_prefix('+'))
-                .find_map(|c| c["link"].as_str())
-                .unwrap_or("");
-            let link = format!("{key}.{link}");
-            let mut l = missing_in(m, &rs[*k].vals, rs[*k].cfg, key);
-            l.retain(|x| {
-                let own = x.strip_prefix(&format!("{key}."));
-                *x != link && !own.is_some_and(|o| rs[*k].defaults.iter().any(|d| d == o))
-            });
-            miss.extend(l)
+    }
+    // Some rules look at all the resources of a kind that belong together, which CloudFormation can write as one
+    for (ct, g) in &d.groups {
+        let [each, list, by] = ["each", "list", "by"].map(|k| g[k].as_str().unwrap());
+        for doc in docs.values_mut() {
+            let mut of: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (l, r) in doc.iter().filter(|(_, r)| r["Type"] == each) {
+                let v = &r["Properties"][by];
+                if !v.is_null() && *v != convert::unknown() {
+                    of.entry(v.to_string()).or_default().push(l.clone());
+                }
+            }
+            for l in of.into_values().filter(|l| l.len() > 1) {
+                let items: Vec<Value> = l
+                    .iter()
+                    .map(|l| {
+                        let mut p = doc[l]["Properties"].clone();
+                        p.as_object_mut().unwrap().remove(by);
+                        p
+                    })
+                    .collect();
+                let first = &info[&l[0]];
+                let own = format!("Tf{}Group", first.i);
+                names.insert(own.clone(), rs[first.i].addr.to_string());
+                types.insert(ct.clone());
+                let props = json!({by: first.props[by], list: items});
+                info.insert(
+                    own.clone(),
+                    Info {
+                        i: first.i,
+                        ct: Some(ct.clone()),
+                        src: BTreeMap::new(),
+                        props: props.clone(),
+                        miss: vec![],
+                        unk: vec![],
+                        blank: BTreeSet::new(),
+                        opaque: false,
+                        of: l,
+                    },
+                );
+                doc.insert(own, json!({"Type": ct, "Properties": props}));
+            }
         }
-        types.insert(ct.to_string());
-        doc.insert(id(i), json!({"Type": ct, "Properties": o.props}));
-        info.insert(
-            id(i),
-            Info {
-                i,
-                ct: Some(ct.to_string()),
-                src: o.src,
-                props: o.props,
-                miss,
-                unk: o.unk,
-                blank: o.blank,
-                opaque,
-            },
-        );
     }
     // Which resource refers to which
     let props: BTreeMap<String, BTreeSet<String>> = info
@@ -490,12 +677,19 @@ fn pass(
         s.push('\n');
     }
     let sv = SchemaValidator::default();
-    for ((region, _), mut res) in docs {
+    for (place, mut res) in docs {
+        // Only when all of it goes to one account
+        let mut owner = owners.remove(&place).unwrap_or_default().into_iter();
+        let account = owner.next().flatten().filter(|_| owner.next().is_none());
+        let region = place.0;
         let here: BTreeSet<String> = res.keys().cloned().collect();
         let mut n = 0;
         for (l, r) in &mut res {
             // The rules cannot see a resource of another region or one that has no counterpart
             let here = (!l.ends_with("Raw")).then_some(&here);
+            if let (Some(h), Some(l)) = (here, r["DependsOn"].as_array_mut()) {
+                l.retain(|x| x.as_str().is_some_and(|x| h.contains(x)))
+            }
             blur(&mut r["Properties"], here, &mut || {
                 // Two unknown values may be the same or not, so a finding has to hold with both
                 n += usize::from(maybe == Maybe::Absent);
@@ -518,15 +712,17 @@ fn pass(
             name: format!("_pf_service_{s}"),
             content: c.clone(),
         }));
-        if let Some(r) = &region {
-            custom.push(ExternalRuleSource {
-                name: "_pf_deploy_environment".into(),
-                content: format!(
-                    "package cdk_preflight\n\nimport rego.v1\n\ndeploy_region := {}\n",
-                    json!(r)
-                ),
-            })
-        }
+        let known = [
+            region.map(|r| format!("deploy_region := {}\n", json!(r))),
+            account.map(|a| format!("deploy_account := {}\n", json!(a))),
+        ];
+        custom.push(ExternalRuleSource {
+            name: "_pf_deploy_environment".into(),
+            content: known.into_iter().flatten().fold(
+                "package cdk_preflight\n\nimport rego.v1\n\n".into(),
+                |s, l| s + &l,
+            ),
+        });
         let e = RegoEngine::new_external_only(EngineConfig {
             custom_rules: custom,
             ..Default::default()
@@ -543,7 +739,17 @@ fn pass(
                 continue;
             };
             let path = x.property_path.clone().unwrap_or_default();
-            let pp = path.strip_prefix("Properties.").unwrap_or("");
+            let path = path.replace('[', ".").replace(']', "");
+            let mut pp = path.strip_prefix("Properties.").unwrap_or("");
+            let mut inf = inf;
+            // A finding about one of several is about that resource
+            let all = &inf.of;
+            if !all.is_empty() {
+                let mut l = pp.splitn(3, '.').skip(1);
+                let n = l.next().and_then(|n| n.parse::<usize>().ok());
+                pp = l.next().unwrap_or("");
+                inf = &info[all.get(n.unwrap_or(0)).unwrap_or(&all[0])];
+            }
             // It judges a value that is not known yet
             if x.message.contains(UNKNOWN) {
                 continue;
@@ -577,7 +783,10 @@ fn pass(
                 let l = to.iter().filter_map(|l| info.get(l));
                 l.map(|i| &rs[i.i].vals).collect()
             };
-            if fine(&x.rule_id, &x.message, &rs[inf.i].vals, near) {
+            if fine(&x.rule_id, &x.message, &rs[inf.i].vals, &inf.props, near)
+                || path == "DependsOn" && waits(plan, &rs[inf.i])
+                || elsewhere(&x.rule_id, &rs)
+            {
                 continue;
             }
             let ps: Vec<&str> = if pp.is_empty() {
@@ -586,7 +795,7 @@ fn pass(
                 pp.split('.').collect()
             };
             let word = |s: &&str| s.parse::<usize>().is_err();
-            let nums: Vec<usize> = ps.iter().filter_map(|s| s.parse().ok()).collect();
+            let mut nums: Vec<usize> = ps.iter().filter_map(|s| s.parse().ok()).collect();
             let mut t = if inf.ct.is_none() {
                 pp.to_string()
             } else {
@@ -597,16 +806,13 @@ fn pass(
                 if !t.is_empty() {
                     break;
                 }
-                if let Some(s) = inf.src.get(&ps[..k].join(".")).or_else(|| {
-                    inf.src.get(
-                        &ps[..k]
-                            .iter()
-                            .copied()
-                            .filter(word)
-                            .collect::<Vec<_>>()
-                            .join("."),
-                    )
-                }) {
+                let exact = inf.src.get(&ps[..k].join("."));
+                if exact.is_some() && !ps[..k].iter().all(word) {
+                    // The place is in what it stands for, so only what comes after it counts
+                    nums = ps[k..].iter().filter_map(|s| s.parse().ok()).collect();
+                }
+                let words = || ps[..k].iter().copied().filter(word).collect::<Vec<_>>();
+                if let Some(s) = exact.or_else(|| inf.src.get(&words().join("."))) {
                     t = s.clone();
                     whole = k < ps.len()
                 }
@@ -626,7 +832,12 @@ fn pass(
                     .filter(|k| k.0 == top)
                     .map(|k| k.1)
                     .collect();
-                if let Some(n) = k.get(nums.first().copied().unwrap_or(0)).or(k.first()) {
+                let n = match convert::segs(&t)[0].k {
+                    convert::K::At(n) => n,
+                    convert::K::List => nums.first().copied().unwrap_or(0),
+                    _ => 0,
+                };
+                if let Some(n) = k.get(n).or(k.first()) {
                     own = *n
                 }
                 t = t
@@ -640,7 +851,7 @@ fn pass(
             }
             // AWS has already accepted a resource that does not change
             let noop = |i: usize| rs[i].rc["change"]["actions"] == json!(["no-op"]);
-            if noop(own) && noop(inf.i) {
+            if noop(own) && noop(inf.i) && all.iter().all(|l| noop(info[l].i)) {
                 continue;
             }
             let mut it = nums.iter().copied();
@@ -650,7 +861,11 @@ fn pass(
                 convert::segs(&t)
                     .into_iter()
                     .map(|s| {
-                        let n = (s.k == convert::K::List).then(|| it.next()).flatten();
+                        let n = match s.k {
+                            convert::K::List => it.next(),
+                            convert::K::At(n) => Some(n),
+                            _ => None,
+                        };
                         (s.n, n)
                     })
                     .collect()
@@ -726,6 +941,10 @@ fn pass(
             });
         }
     }
+    // The same rule may look at a resource by itself and together with others
+    let mut seen = BTreeSet::new();
+    rep.findings
+        .retain(|f| seen.insert((f.rule.clone(), f.address.clone(), f.message.clone())));
     rep.findings.sort_by(|a, b| {
         let key = |f: &Finding| {
             // What would be lost comes first

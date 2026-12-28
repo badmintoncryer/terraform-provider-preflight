@@ -18,7 +18,7 @@ inputs:
     description: Set to "false" to report findings without failing the job.
     default: 'true'
   version:
-    description: Version to run. Defaults to the version of this action when it is pinned to a release tag, otherwise to the latest release.
+    description: Version to run, 0.1.2 or later. Defaults to the version that the pinned tag or commit of this action belongs to.
     default: ''
   github-token:
     description: Token used to download the release.
@@ -34,7 +34,6 @@ runs:
         IN_EXCLUDE: ${{ inputs.exclude }}
         IN_ENFORCE: ${{ inputs.enforce }}
         IN_VERSION: ${{ inputs.version }}
-        ACTION_REF: ${{ github.action_ref }}
         ACTION_REPO: ${{ github.action_repository || github.repository }}
         GH_TOKEN: ${{ inputs.github-token }}
       run: bash "$GITHUB_ACTION_PATH/action/run.sh"

@@ -7,7 +7,9 @@ const cfn = cloudformation();
 const tf = terraform();
 const nd = servicePrefixes();
 const ov = require('./overrides.js')();
-const want = [...new Set(rules().rules.flatMap((r) => r.resourceTypes))].filter((t) => t.startsWith('AWS::'));
+const want = [
+  ...new Set([...rules().rules.flatMap((r) => r.resourceTypes), ...Object.keys(ov.types).filter((t) => ov.types[t])]),
+].filter((t) => t.startsWith('AWS::'));
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const camel = (s) =>
   s
@@ -104,7 +106,7 @@ function cleaves(props, pre = [], d = 0) {
         else o.push({ p: q.map((s, i) => (i === q.length - 1 ? { ...s, l: false } : s)), k: 'slist' });
       } else o.push({ p, k: t.k, doc: t.doc });
     };
-    if (k === 'Tags') o.push({ p: [...pre, { n: k }], k: 'tags' });
+    if (k === 'Tags') o.push({ p: [...pre, { n: k }], k: ['map', 'json'].includes(v.k) ? 'map' : 'tags' });
     else walk(v, [...pre, { n: k }]);
     if (['obj', 'list', 'json', 'map'].includes(v.k) && !(v.k === 'list' && v.el.k !== 'obj'))
       o.push({ p: [...pre, { n: k }], k: 'whole:' + v.k });
@@ -333,6 +335,10 @@ for (const ct in types) {
     kv: o.kv,
     children: o.children,
     fn: o.fn,
+    keyed: o.keyed,
+    when: o.when,
+    beside: o.beside,
+    self: o.self,
   };
 }
 // One mapping per line, to keep diffs readable

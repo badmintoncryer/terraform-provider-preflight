@@ -376,3 +376,45 @@ resource "aws_ecs_task_definition" "elsewhere" {
 locals {
   containers = jsonencode([for n in ["a"] : { name = n, image = aws_ecr_repository.r.repository_url, memory = 128 }])
 }
+
+# The provider sends this for TCP and TLS only
+resource "aws_lb_target_group" "health" {
+  name     = "health"
+  port     = 80
+  protocol = "HTTP"
+  vpc_id   = "vpc-12345678"
+  target_health_state {
+    enable_unhealthy_connection_termination = true
+  }
+}
+
+# The policy of a key, in a resource of its own
+resource "aws_kms_key" "dnssec" {
+  customer_master_key_spec = "ECC_NIST_P256"
+  key_usage                = "SIGN_VERIFY"
+}
+resource "aws_kms_key_policy" "dnssec" {
+  key_id = aws_kms_key.dnssec.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Action    = "kms:*"
+        Resource  = "*"
+        Principal = { AWS = "arn:aws:iam::123456789012:root" }
+      },
+      {
+        Effect    = "Allow"
+        Action    = ["kms:DescribeKey", "kms:GetPublicKey", "kms:Sign", "kms:CreateGrant"]
+        Resource  = "*"
+        Principal = { Service = "dnssec-route53.amazonaws.com" }
+      },
+    ]
+  })
+}
+resource "aws_route53_key_signing_key" "k" {
+  name                       = "key"
+  hosted_zone_id             = aws_route53_zone.z.zone_id
+  key_management_service_arn = aws_kms_key.dnssec.arn
+}

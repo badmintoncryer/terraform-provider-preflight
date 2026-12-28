@@ -9,6 +9,6 @@ ERROR tests/fixtures/ignore/main.tf:62  aws_lb_target_group.no-id
   fix: Keep the timeout strictly below the interval
   rule: pf-elbv2-hc-timeout-interval
 
-5 resources, 50 rules checked: 2 errors, 0 warnings
+5 resources, 55 rules checked: 2 errors, 0 warnings
 3 findings ignored by comments
-14 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+9 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

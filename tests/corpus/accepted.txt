@@ -3,3 +3,7 @@
 route53_examples_complete pf-route53resolver-endpoint-ip-format
 # Not confirmed on AWS. The rule reads the anomaly alarm of the example as one that names a query without data
 cloudwatch_examples_lambda-metric-alarm pf-cloudwatch-threshold-metric-id
+# The band of the anomaly alarm does not return data. The rule was measured on AWS, which wants two queries that do
+cloudwatch_examples_lambda-metric-alarm pf-cloudwatch-metric-query-returndata
+# 6844 characters without any whitespace, and a managed policy can have 6144
+iam_examples_iam-read-only-policy pf-iam-managed-policy-size

@@ -12,7 +12,7 @@ if [ ! -f "$init/ready" ]; then
   printf 'terraform {\n  required_providers {\n    aws = { source = "hashicorp/aws", version = "%s" }\n  }\n}\n' "$version" > "$init/main.tf"
   "${TF_BIN:-terraform}" -chdir="$init" init -input=false > /dev/null
   "${TF_BIN:-terraform}" -chdir="$init" providers schema -json > .cache/aws-schema.json
-  curl -sSfL -o .cache/names_data.hcl "https://raw.githubusercontent.com/hashicorp/terraform-provider-aws/v$version/names/data/names_data.hcl"
+  curl -sSfL --retry 5 -o .cache/names_data.hcl "https://raw.githubusercontent.com/hashicorp/terraform-provider-aws/v$version/names/data/names_data.hcl"
   touch "$init/ready"
 fi
 npm run -s --prefix "$RULES" bundle

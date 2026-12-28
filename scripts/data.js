@@ -5,6 +5,7 @@ const zlib = require('zlib');
 const YAML = require('yaml');
 const { ROOT, rules, mapping, json, terraform } = require('./inputs.js');
 const { typeAt } = require('./convert.js');
+const { groups } = require('./overrides.js')();
 
 const bundle = rules();
 const { off, on } = YAML.parse(fs.readFileSync(mapping('exceptions.yaml'), 'utf8'));
@@ -34,6 +35,10 @@ for (const [ct, m] of Object.entries(json(mapping('auto.json')))) {
     kv: m.kv,
     children: m.children,
     fn: m.fn,
+    keyed: m.keyed,
+    when: m.when,
+    beside: m.beside,
+    self: m.self,
     pairs: m.pairs.map(({ how, ...p }) => ({
       ...p,
       ty: /^whole:(obj|list|map)$/.test(p.ck || '') && p.tk === 'string' ? names(typeAt(ct, p.c)) : undefined,
@@ -117,6 +122,7 @@ const data = {
       .filter(([, l]) => l.length),
   ),
   map,
+  groups,
 };
 const out = path.join(ROOT, 'data', 'data.json.gz');
 fs.writeFileSync(out, zlib.gzipSync(JSON.stringify(data), { level: 9 }));

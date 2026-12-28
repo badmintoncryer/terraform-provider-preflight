@@ -1,4 +1,12 @@
-# tf-preflight
+<p align="center">
+  <img src="https://raw.githubusercontent.com/badmintoncryer/terraform-provider-preflight/main/assets/logo.png" alt="tf-preflight" width="104" height="104">
+</p>
+
+<h1 align="center">tf-preflight</h1>
+
+<p align="center">
+  <strong>Catch settings AWS will reject at <code>terraform plan</code> time.</strong>
+</p>
 
 For AWS on Terraform: find out that AWS will reject a setting **before** the old resource is destroyed, and before the change is merged.
 
@@ -25,6 +33,8 @@ terraform {
 
 data "preflight_check" "this" {}
 ```
+
+Terraform allows one `required_providers` block per module. If you already have one, add only the `preflight` line to it.
 
 ```console
 $ terraform plan
@@ -90,7 +100,7 @@ The check runs your `terraform plan` a second time, without the state lock and w
 | Where | Status |
 |---|---|
 | Linux, macOS, Windows | Tested on every change, with Terraform |
-| OpenTofu | Tested by hand with 1.13 |
+| OpenTofu | Tested by hand with 1.13, from a local copy. Not in the OpenTofu registry yet, so `tofu init` does not find it |
 | Atlantis | Not tested on a server. The commands that it runs by default work (`plan -input=false -refresh -out`, then `apply` of that file) |
 | HCP Terraform, Terraform Enterprise | **Not tested** |
 
@@ -100,9 +110,25 @@ The same binary also works on its own, for CI without the provider or for a plan
 
 ### Install
 
-Download the archive for your platform from [Releases](https://github.com/badmintoncryer/terraform-provider-preflight/releases) and put
-`tfpf` on your `PATH`. There are builds for Linux and macOS (x86_64, arm64) and Windows (x86_64). It needs
+Download the zip for your platform from [Releases](https://github.com/badmintoncryer/terraform-provider-preflight/releases), rename
+the program in it to `tfpf`, and put that on your `PATH`:
+
+```console
+$ gh release download --repo badmintoncryer/terraform-provider-preflight --pattern '*_linux_amd64.zip'
+$ unzip terraform-provider-preflight_*_linux_amd64.zip 'terraform-provider-preflight_v*'
+$ mv terraform-provider-preflight_v* ~/.local/bin/tfpf
+```
+
+There are builds for Linux and macOS (amd64, arm64) and Windows (amd64). It needs
 `terraform` on the `PATH` (tested with Terraform 1.17 and AWS provider 6.75), and nothing else.
+
+Every file of a release is attested. To check that yours was built by this repository's release workflow:
+
+```console
+$ gh attestation verify terraform-provider-preflight_*_linux_amd64.zip --repo badmintoncryer/terraform-provider-preflight
+```
+
+The [action](#github-actions) does this on every run.
 
 ### Use
 
@@ -125,12 +151,12 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
-- uses: badmintoncryer/terraform-provider-preflight@v0.1.1
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.3
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
 `plan: tfplan` and no plan is run. The other inputs are `working-directory`, `plan-args`, `exclude`, `enforce` and `version`;
-see [action.yml](action.yml). The tag you pin is the version that runs.
+see [action.yml](action.yml). The tag or commit you pin is the version that runs.
 
 ### Settings file
 
@@ -138,7 +164,7 @@ see [action.yml](action.yml). The tag you pin is the version that runs.
 version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
-required_version = "0.1.1"                            # refuse to run with any other version
+required_version = "0.1.3"                            # refuse to run with any other version
 exclude          = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
 enforce          = false                              # report only, always exit 0
 ```
@@ -152,6 +178,8 @@ enforce          = false                              # report only, always exit
   common for IAM policies. Those are listed as `not checked`.
 - Rules that do not translate to Terraform yet. They are counted in the last line; `--skipped` lists them.
 - Permissions, quotas, and names that are already taken. It never calls AWS.
+- A problem in something that already exists, when your change does not touch it. AWS took it once, so changing a tag on an old cluster is
+  not stopped.
 
 ## How it works
 

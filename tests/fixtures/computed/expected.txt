@@ -9,5 +9,5 @@ ERROR tests/fixtures/computed/main.tf:84  aws_eks_node_group.missing_dynamic
   fix: Add the launch template's Id or Name
   rule: pf-eks-nodegroup-lt-id-or-name-required
 
-5 resources, 31 rules checked: 2 errors, 0 warnings
-7 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+5 resources, 34 rules checked: 2 errors, 0 warnings
+4 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

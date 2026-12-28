@@ -1,4 +1,5 @@
 //! Turns Terraform values into the shape of CloudFormation, following the mapping
+use crate::shapes;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,6 +8,8 @@ pub enum K {
     One,
     List,
     First,
+    /// A fixed place in a list, other than the first
+    At(usize),
 }
 #[derive(Clone, Debug)]
 pub struct Seg {
@@ -16,22 +19,16 @@ pub struct Seg {
 pub fn segs(p: &str) -> Vec<Seg> {
     p.split('.')
         .map(|s| {
-            if let Some(n) = s.strip_suffix("[]") {
-                Seg {
-                    n: n.into(),
-                    k: K::List,
-                }
-            } else if let Some(n) = s.strip_suffix("[0]") {
-                Seg {
-                    n: n.into(),
-                    k: K::First,
-                }
-            } else {
-                Seg {
-                    n: s.into(),
-                    k: K::One,
-                }
-            }
+            let (n, k) = match s.strip_suffix(']').and_then(|s| s.rsplit_once('[')) {
+                Some((n, "")) => (n, K::List),
+                Some((n, i)) => match i.parse() {
+                    Ok(0) => (n, K::First),
+                    Ok(i) => (n, K::At(i)),
+                    Err(_) => (s, K::One),
+                },
+                None => (s, K::One),
+            };
+            Seg { n: n.into(), k }
         })
         .collect()
 }
@@ -82,9 +79,9 @@ pub fn walk<'a>(
                 }
             }
         }
-        K::First => {
+        K::First | K::At(_) => {
             let y = if let Some(a) = x.as_array() {
-                a.first()
+                a.get(if let K::At(i) = s.k { i } else { 0 })
             } else {
                 Some(x)
             };
@@ -111,11 +108,13 @@ pub fn set(root: &mut Value, ss: &[Seg], idx: &[usize], val: Value) {
         if s.k == K::One {
             c = slot(c).entry(s.n.clone()).or_insert_with(|| json!({}))
         } else {
-            let j = if s.k == K::First {
-                0
-            } else {
-                k += 1;
-                idx.get(k - 1).copied().unwrap_or(0)
+            let j = match s.k {
+                K::First => 0,
+                K::At(i) => i,
+                _ => {
+                    k += 1;
+                    idx.get(k - 1).copied().unwrap_or(0)
+                }
             };
             let a = slot(c).entry(s.n.clone()).or_insert_with(|| json!([]));
             if !a.is_array() {
@@ -181,131 +180,7 @@ fn st(v: &Value) -> Value {
         json!(v.to_string())
     }
 }
-fn has(v: &Value, k: &str) -> bool {
-    v.get(k).is_some_and(|x| !empty(x))
-}
 
-/// Shapes that cannot be written one to one
-fn special(name: &str, v: &Value, p: &mut Value) {
-    let ks = |h: Option<&Value>, r: Option<&Value>| -> Value {
-        Value::Array(
-            [(h, "HASH"), (r, "RANGE")]
-                .into_iter()
-                .filter_map(|(x, t)| {
-                    x.filter(|x| !empty(x))
-                        .map(|x| json!({"AttributeName": x, "KeyType": t}))
-                })
-                .collect(),
-        )
-    };
-    match name {
-        "ddb" => {
-            if has(v, "hash_key") {
-                p["KeySchema"] = ks(v.get("hash_key"), v.get("range_key"))
-            }
-            for (a, b, local) in [
-                ("global_secondary_index", "GlobalSecondaryIndexes", false),
-                ("local_secondary_index", "LocalSecondaryIndexes", true),
-            ] {
-                let Some(l) = v.get(a).and_then(Value::as_array).filter(|l| !l.is_empty()) else {
-                    continue;
-                };
-                let r = l.iter().enumerate().map(|(i, g)| {
-                    let mut o = p.get(b).and_then(|x| x.get(i)).filter(|x| x.is_object()).cloned().unwrap_or(json!({}));
-                    if let Some(n) = g.get("name") { o["IndexName"] = n.clone() }
-                    o["KeySchema"] = match g.get("key_schema").and_then(Value::as_array).filter(|x| !x.is_empty()) {
-                        Some(k) => Value::Array(k.iter().map(|k| json!({"AttributeName": k["attribute_name"], "KeyType": k["key_type"]})).collect()),
-                        None => ks(if local { v.get("hash_key") } else { g.get("hash_key") }, g.get("range_key")),
-                    };
-                    let mut pr = json!({});
-                    if has(g, "projection_type") { pr["ProjectionType"] = g["projection_type"].clone() }
-                    if has(g, "non_key_attributes") { pr["NonKeyAttributes"] = g["non_key_attributes"].clone() }
-                    o["Projection"] = pr;
-                    let mut t = json!({});
-                    if has(g, "read_capacity") { t["ReadCapacityUnits"] = g["read_capacity"].clone() }
-                    if has(g, "write_capacity") { t["WriteCapacityUnits"] = g["write_capacity"].clone() }
-                    if !empty(&t) { o["ProvisionedThroughput"] = t }
-                    o
-                }).collect();
-                p[b] = Value::Array(r);
-            }
-        }
-        "firehose" => {
-            if p.get("DeliveryStreamType").is_none() {
-                p["DeliveryStreamType"] =
-                    json!(if p.get("KinesisStreamSourceConfiguration").is_some() {
-                        "KinesisStreamAsSource"
-                    } else if p.get("MSKSourceConfiguration").is_some() {
-                        "MSKAsSource"
-                    } else {
-                        "DirectPut"
-                    })
-            }
-        }
-        "lbcond" => {
-            if let Some(l) = v
-                .get("condition")
-                .and_then(Value::as_array)
-                .filter(|l| !l.is_empty())
-            {
-                const D: [(&str, &str, &str); 6] = [
-                    ("host_header", "host-header", "HostHeaderConfig"),
-                    ("path_pattern", "path-pattern", "PathPatternConfig"),
-                    (
-                        "http_request_method",
-                        "http-request-method",
-                        "HttpRequestMethodConfig",
-                    ),
-                    ("source_ip", "source-ip", "SourceIpConfig"),
-                    ("http_header", "http-header", "HttpHeaderConfig"),
-                    ("query_string", "query-string", "QueryStringConfig"),
-                ];
-                p["Conditions"] = Value::Array(
-                    l.iter()
-                        .map(|c| {
-                            for (t, f, cfg) in D {
-                                let Some(x) =
-                                    c.get(t).and_then(Value::as_array).filter(|x| !x.is_empty())
-                                else {
-                                    continue;
-                                };
-                                let mut o = json!({});
-                                if t == "query_string" {
-                                    o["Values"] = Value::Array(
-                                        x.iter()
-                                            .map(|q| {
-                                                let mut r = json!({"Value": q.get("value")});
-                                                if has(q, "key") {
-                                                    r["Key"] = q["key"].clone()
-                                                }
-                                                r
-                                            })
-                                            .collect(),
-                                    );
-                                } else {
-                                    for (a, b) in [
-                                        ("values", "Values"),
-                                        ("regex_values", "RegexValues"),
-                                        ("http_header_name", "HttpHeaderName"),
-                                    ] {
-                                        if has(&x[0], a) {
-                                            o[b] = x[0][a].clone()
-                                        }
-                                    }
-                                }
-                                let mut r = json!({"Field": f});
-                                r[cfg] = o;
-                                return r;
-                            }
-                            json!({})
-                        })
-                        .collect(),
-                );
-            }
-        }
-        _ => {}
-    }
-}
 pub struct Out {
     pub props: Value,
     pub src: BTreeMap<String, String>,
@@ -339,12 +214,58 @@ fn typed(ck: &str, s: &str) -> Option<Value> {
     }
 }
 
+/// The path with the place in each list
+fn indexed(ss: &[Seg], at: &[usize]) -> String {
+    let mut at = at.iter();
+    let l: Vec<String> = ss
+        .iter()
+        .map(|s| match s.k {
+            K::One => s.n.clone(),
+            K::List => format!("{}[{}]", s.n, at.next().unwrap_or(&0)),
+            K::First => format!("{}[0]", s.n),
+            K::At(i) => format!("{}[{i}]", s.n),
+        })
+        .collect();
+    l.join(".")
+}
+/// Calls f on every object at a path
+fn each(v: &mut Value, ss: &[Seg], at: &mut Vec<usize>, f: &mut impl FnMut(&[usize], &mut Value)) {
+    let Some((s, rest)) = ss.split_first() else {
+        if v.is_object() {
+            f(at, v)
+        }
+        return;
+    };
+    let Some(x) = v.get_mut(&s.n) else { return };
+    match s.k {
+        K::List => {
+            for (i, y) in x.as_array_mut().into_iter().flatten().enumerate() {
+                at.push(i);
+                each(y, rest, at, f);
+                at.pop();
+            }
+        }
+        K::One => each(x, rest, at, f),
+        K::First | K::At(_) => {
+            if let Some(y) = x.get_mut(if let K::At(i) = s.k { i } else { 0 }) {
+                each(y, rest, at, f)
+            }
+        }
+    }
+}
 fn name(cs: &[Seg]) -> String {
     let l: Vec<&str> = cs.iter().map(|s| s.n.as_str()).collect();
     l.join(".")
 }
-pub fn to_cfn(m: &Value, vals: &Value) -> Out {
+/// id is what other resources call this one
+pub fn to_cfn(m: &Value, vals: &Value, id: &str) -> Out {
     let (mut props, mut src, mut unk) = (json!({}), BTreeMap::new(), vec![]);
+    for (c, v) in m["when"].as_object().into_iter().flatten() {
+        set(&mut props, &segs(c), &[], v.clone());
+    }
+    if let Some(c) = m["self"].as_str() {
+        set(&mut props, &segs(c), &[], json!({"Ref": id}));
+    }
     let mut blank = BTreeSet::new();
     let pairs: Vec<(Vec<Seg>, Vec<Seg>, &Value)> = m["pairs"]
         .as_array()
@@ -358,6 +279,10 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
             )
         })
         .collect();
+    let (consts, pairs): (Vec<_>, Vec<_>) = pairs
+        .into_iter()
+        .partition(|(_, _, p)| p.get("value").is_some());
+    let mut places = vec![];
     for (cs, ts, p) in &pairs {
         let (ck, tk) = (
             p["ck"].as_str().unwrap_or(""),
@@ -372,13 +297,13 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
             let plain = !v.as_str().is_some_and(|s| s.contains(UNKNOWN));
             let whole = ck.starts_with("whole:");
             if ck == "tags" && v.is_object() && !is_fn(&v) {
-                v = Value::Array(
-                    v.as_object()
-                        .unwrap()
-                        .iter()
-                        .map(|(k, x)| json!({"Key": k, "Value": x}))
-                        .collect(),
-                );
+                let n = |i: usize, or: &str| p["names"][i].as_str().unwrap_or(or).to_string();
+                let (a, b) = (n(0, "Key"), n(1, "Value"));
+                let l = v.as_object().unwrap().iter();
+                v = l.map(|(k, x)| json!({&a: k, &b: x})).collect();
+            } else if ck == "count" {
+                let Some(a) = v.as_array() else { continue };
+                v = json!(a.len());
             } else if (whole || ck == "json") && tk == "string" && is_fn(&v)
                 || v == unknown() && (ck == "json" || ck == "map" || p.get("doc").is_some())
             {
@@ -412,12 +337,58 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
                     v = x.clone()
                 }
             }
+            if p.get("neg").is_some()
+                && let Some(b) = v.as_bool()
+            {
+                v = json!(!b)
+            }
             if !plain {
                 blanks(&v, &cs[cs.len() - 1].n, &mut blank);
             }
             set(&mut props, cs, &idx, v);
-            src.insert(name(cs), t.to_string());
+            if cs.iter().any(|s| matches!(s.k, K::At(_))) {
+                places.push((cs, t));
+            } else {
+                src.insert(name(cs), t.to_string());
+            }
         }
+    }
+    // What is a block of its own in Terraform says something by being there, even when it is empty
+    for (cs, ts, p) in &consts {
+        let mut hits = vec![];
+        walk(vals, ts, &mut vec![], true, &mut hits);
+        for (idx, _) in hits {
+            let mut there = vec![];
+            walk(&props, cs, &mut vec![], true, &mut there);
+            if !there.iter().any(|(i, _)| *i == idx) {
+                set(&mut props, cs, &idx, p["value"].clone());
+                let t = p["t"].as_str().unwrap();
+                if cs.iter().any(|s| matches!(s.k, K::At(_))) {
+                    places.push((cs, t));
+                } else {
+                    src.entry(name(cs)).or_insert_with(|| t.to_string());
+                }
+            }
+        }
+    }
+    // The places before one that is not there do not count
+    for (cs, t) in places {
+        let (mut key, mut at) = (vec![], Some(&props));
+        for s in cs {
+            key.push(s.n.clone());
+            at = at.and_then(|v| v.get(&s.n));
+            let n = match s.k {
+                K::At(n) => n,
+                K::First => 0,
+                _ => continue,
+            };
+            let l = at
+                .and_then(Value::as_array)
+                .map_or(&[][..], |l| &l[..n.min(l.len())]);
+            key.push(l.iter().filter(|x| !x.is_null()).count().to_string());
+            at = at.and_then(|v| v.get(n));
+        }
+        src.insert(key.join("."), t.to_string());
     }
     // An empty block still counts as written
     for (cs, ts, p) in &pairs {
@@ -475,7 +446,35 @@ pub fn to_cfn(m: &Value, vals: &Value) -> Out {
         }
     }
     if let Some(f) = m["fn"].as_str() {
-        special(f, vals, &mut props)
+        shapes::special(f, vals, &mut props, &mut src)
+    }
+    for k in m["keyed"].as_array().into_iter().flatten() {
+        let mut ss = segs(k["c"].as_str().unwrap());
+        let last = ss.pop().unwrap().n;
+        let list = k["c"]
+            .as_str()
+            .unwrap()
+            .replace("[]", "")
+            .replace("[0]", "");
+        let mut names = vec![];
+        let t = segs(k["t"].as_str().unwrap());
+        walk(vals, &t, &mut vec![], false, &mut names);
+        each(&mut props, &ss, &mut vec![], &mut |at, o| {
+            let Some(l) = o.get_mut(&last).filter(|l| l.is_array()) else {
+                return;
+            };
+            let by = l.as_array_mut().unwrap().drain(..).enumerate();
+            *l = by
+                .filter(|(_, x)| !x.is_null())
+                .filter_map(|(i, x)| {
+                    let at: Vec<usize> = at.iter().copied().chain([i]).collect();
+                    let key = names.iter().find(|(idx, _)| *idx == at)?.1.as_str()?;
+                    src.insert(format!("{list}.{key}"), indexed(&t[..t.len() - 1], &at));
+                    Some((key.to_string(), x))
+                })
+                .collect::<Map<_, _>>()
+                .into();
+        });
     }
     Out {
         props: clean(props),
@@ -498,7 +497,7 @@ mod tests {
         let mut bad = std::collections::BTreeMap::new();
         for c in &cases {
             let ty = c["type"].as_str().unwrap();
-            let got = to_cfn(&crate::data::data().map[ty], &c["values"]).props;
+            let got = to_cfn(&crate::data::data().map[ty], &c["values"], "Self").props;
             if got != c["props"] {
                 bad.entry(ty)
                     .or_insert_with(|| (0, format!("{}\n rs {got}\n js {}", c["rule"], c["props"])))
