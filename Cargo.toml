@@ -1,7 +1,7 @@
 [package]
 # The config file name and the messages come from this value. The command's name is in [[bin]] below
 name = "tf-preflight"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 description = "Catch Terraform AWS configurations that pass plan but fail at apply"
 license = "Apache-2.0"
