@@ -1,62 +1,101 @@
-# Puts the provider from the Terraform Registry into public Terraform projects, the way a user does. Only on this branch: it runs code
-# of other people, so it must not be able to touch the caches that main and the releases use.
-name: projects
+# Uses the published 0.1.3 the way a user does, from the release and from the Terraform Registry. Only on this branch.
+name: published
 on:
   push:
     branches: [survey]
 permissions:
   contents: read
-concurrency:
-  group: survey
-  cancel-in-progress: true
 jobs:
   files:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with: { persist-credentials: false }
-      - run: cp tests/corpus/fake-aws.py survey/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: survey
-          path: survey
-          retention-days: 1
-  run:
-    needs: files
+      - run: |
+          gh release download v0.1.3 -R "$GITHUB_REPOSITORY" -D d; cd d; ls -l; n=0
+          for f in *; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/tags/v0.1.3 --source-digest c4988c57afc0bc6736454d9a4aded4a8c762c646 > /dev/null
+            echo "verified $f"; n=$((n + 1))
+          done
+          echo "$n files"
+          gh release verify v0.1.3 -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  registry:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    # No token at all in the place that runs what others wrote
-    permissions: {}
+    steps:
+      - run: |
+          u=https://registry.terraform.io/v1/providers/badmintoncryer/preflight
+          for i in $(seq 40); do curl -sS $u/versions | grep -q '"0.1.3"' && break; sleep 15; done; date -u
+          curl -sS $u/versions; echo; curl -sS $u/0.1.3 | jq -c '{version,tag,published_at,tier}'
+          curl -sSL https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.3/terraform-provider-preflight_0.1.3_SHA256SUMS -o sums
+          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            curl -sS $u/0.1.3/download/$p > d.json
+            f=$(jq -r .filename d.json); s=$(jq -r .shasum d.json)
+            curl -sSL "$(jq -r .download_url d.json)" -o f.zip
+            echo "$p $f key $(jq -r '[.signing_keys.gpg_public_keys[].key_id]|join(",")' d.json) protocols $(jq -c .protocols d.json)"
+            grep -qx "$s  $f" sums && echo "$s  f.zip" | sha256sum -c
+          done
+          jq -r '.signing_keys.gpg_public_keys[].ascii_armor' d.json | gpg --import 2>&1 | head -3
+          curl -sSL "$(jq -r .shasums_url d.json)" -o a; curl -sSL "$(jq -r .shasums_signature_url d.json)" -o a.sig
+          cmp a sums; gpg --verify a.sig a
+  init:
+    needs: registry
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
     steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: survey
-          path: survey
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { ref: c4988c57afc0bc6736454d9a4aded4a8c762c646, persist-credentials: false }
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
-        with:
-          terraform_wrapper: false
-      # A user without rights: no sudo, no docker, nothing of the runner readable. plan2.sh also takes the network away
-      - name: survey
-        env:
-          SHARD: ${{ matrix.shard }}
-          SHARDS: ${{ strategy.job-total }}
-        run: |
-          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
-          sudo useradd -m surveyor
-          sudo cp -r survey /opt/survey && sudo chmod -R a+rX /opt/survey && sudo chmod a+x /opt/survey/plan2.sh
-          sudo cp "$(command -v terraform)" /usr/local/bin/terraform
-          chmod o-rwx "$HOME"
-          sudo -u surveyor env -i HOME=/home/surveyor PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
-            python3 /opt/survey/try.py /opt/survey/projects.json "$SHARD" "$SHARDS" /home/surveyor/out.jsonl
-      # The log is public. Who made which mistake is not for everyone to read, so the results are encrypted for the maintainer
-      - name: results
-        if: always()
-        run: |
-          openssl rand -hex 32 > key
-          sudo cat /home/surveyor/out.jsonl | xz -9 | openssl enc -aes-256-cbc -pbkdf2 -pass file:key -out out.enc
-          echo "KEY $(openssl pkeyutl -encrypt -pubin -inkey survey/results.pub -in key | base64 -w0)"
-          base64 -w 4000 out.enc | sed 's/^/DATA /'
+        with: { terraform_wrapper: false }
+      - run: |
+          mkdir t && cp tests/fixtures/provider/main.tf t/ && cd t
+          terraform init -input=false -no-color
+          grep -A4 preflight .terraform.lock.hcl; grep -q '"0.1.3"' .terraform.lock.hcl
+          code=0; terraform plan -no-color -input=false -var timeout=20 > out.txt 2>&1 || code=$?
+          cat out.txt; [ $code = 1 ]; grep -q "health_check.timeout 20 is not smaller" out.txt
+      # The mistake that 0.1.2 made: only the tag of an old cluster changes. The other two resources have to be found still
+      - run: |
+          mkdir e && cp tests/fixtures/existing/main.tf e/ && cp tests/fixtures/existing/state.json e/terraform.tfstate && cd e
+          cat > preflight.tf <<'T'
+          terraform {
+            required_providers {
+              preflight = { source = "badmintoncryer/preflight" }
+            }
+          }
+          data "preflight_check" "this" {}
+          T
+          terraform init -input=false -no-color > /dev/null
+          code=0; terraform plan -no-color -input=false -refresh=false > out.txt 2>&1 || code=$?
+          cat out.txt; [ $code = 1 ]
+          grep -q "aws_eks_cluster.new" out.txt; grep -q "aws_lb_target_group.slower" out.txt
+          ! grep "no longer creates" out.txt | grep -q "aws_eks_cluster.old"
+      # The same checks as before a release, but with the provider from the Registry
+      - run: |
+          echo 'provider_installation { direct {} }' > ~/direct.tfrc
+          touch unused
+          p="$HOME/direct.tfrc"; if [ "$RUNNER_OS" = Windows ]; then p="$(cygpath -m "$p")"; fi
+          RC="$p" tests/provider.sh unused
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { ref: c4988c57afc0bc6736454d9a4aded4a8c762c646, persist-credentials: false }
+      # The commit of v0.1.3. This repository takes actions by commit only
+      - uses: badmintoncryer/terraform-provider-preflight@c4988c57afc0bc6736454d9a4aded4a8c762c646
+        with: { working-directory: tests/fixtures/accept, plan: tests/fixtures/accept/plan.json }
+      - id: reject
+        continue-on-error: true
+        uses: badmintoncryer/terraform-provider-preflight@c4988c57afc0bc6736454d9a4aded4a8c762c646
+        with: { working-directory: tests/fixtures/reject, plan: tests/fixtures/reject/plan.json }
+      - run: '[ "${{ steps.reject.outcome }}" = failure ]'
+        shell: bash
