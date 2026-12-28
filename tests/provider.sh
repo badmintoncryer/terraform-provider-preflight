@@ -55,6 +55,31 @@ sed -i.bak 's/^\( *\)timeout  = /\1# tfpf:ignore pf-elbv2-hc-timeout-interval\n&
 "$tf" plan -no-color -var timeout=20 > out.txt 2>&1 || { cat out.txt; exit 1; }
 must "data.preflight_check.this: Read complete"
 
+say "a second setup of the AWS provider, for another region, keeps its own (one process cannot have both)"
+mkdir "$work/alias" && cd "$work/alias"
+for bad in b a; do
+  if [ $bad = b ]; then one=us-east-1 two=eu-west-1; else one=eu-west-1 two=us-east-1; fi
+  setup() { printf 'provider "aws" {\n  %s\n  region = "%s"\n  access_key = "fake"\n  secret_key = "fake"\n  skip_credentials_validation = true\n  skip_requesting_account_id = true\n  skip_metadata_api_check = true\n}\n' "$1" "$2"; }
+  target() { printf 'data "aws_region" "%s" {\n  %s\n}\nresource "aws_lb_target_group" "%s" {\n  name = "%s"\n  port = 80\n  protocol = "HTTP"\n  vpc_id = "vpc-0123456789abcdef0"\n  health_check {\n    interval = 10\n    timeout = data.aws_region.%s.id == "eu-west-1" ? 20 : 5\n  }\n}\n' "$1" "$2" "$1" "$1" "$1"; }
+  { setup "" $one; setup 'alias = "b"' $two; target a ""; target b "provider = aws.b"; } > main.tf
+  printf 'terraform {\n  required_providers {\n    aws = { source = "hashicorp/aws", version = ">= 6.0" }\n    preflight = { source = "badmintoncryer/preflight" }\n  }\n}\ndata "preflight_check" "this" {}\n' > check.tf
+  "$tf" init -input=false > /dev/null
+  if "$tf" plan -no-color > out.txt 2>&1; then cat out.txt; exit 1; fi
+  must "Error: aws_lb_target_group.$bad: "
+  if [ "$(grep -c '^Error: ' out.txt)" != 1 ]; then cat out.txt; exit 1; fi
+done
+
+say "a module that sets up the AWS provider itself, called for two regions"
+mkdir -p "$work/twice/m" && cd "$work/twice"
+{ echo 'variable "region" {}'; setup "" x | sed 's/"x"/var.region/'; target t ""; } > m/main.tf
+cp "$work/alias/check.tf" .
+printf 'module "a" {\n  source = "./m"\n  region = "us-east-1"\n}\nmodule "b" {\n  source = "./m"\n  region = "eu-west-1"\n}\n' > main.tf
+"$tf" init -input=false > /dev/null
+if "$tf" plan -no-color > out.txt 2>&1; then cat out.txt; exit 1; fi
+must "Error: module.b.aws_lb_target_group.t: "
+if [ "$(grep -c '^Error: ' out.txt)" != 1 ]; then cat out.txt; exit 1; fi
+if [ "$os" != windows ] && ps -A -o args | grep "^$work.*terraform-provider-aws\|^\.terraform/.*terraform-provider-aws"; then echo "a provider was left behind"; exit 1; fi
+
 say "a replacement that would fail after the old one is gone (the state is read, in a workspace)"
 mkdir "$work/replace" && cd "$work/replace"
 cp "$fixtures/replace/main.tf" .
