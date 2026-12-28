@@ -70,9 +70,9 @@ ERROR tests/fixtures/reject/main.tf:143  aws_ssm_maintenance_window_target.type
   rule: pf-ssm-maintenance-window-target
 
 ERROR tests/fixtures/reject/main.tf:152  aws_s3_object.tags
-  tags has 11 entries; S3 allows at most 10 tags on an object
+  Tags has 11 entries; S3 allows at most 10 tags on an object
   fix: Keep at most 10 tags on the object
   rule: tf-s3-object-tag-limit
 
-23 resources, 457 rules checked: 15 errors, 0 warnings
+23 resources, 464 rules checked: 15 errors, 0 warnings
 31 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

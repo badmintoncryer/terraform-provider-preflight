@@ -10,9 +10,9 @@ ERROR tests/fixtures/dynamic/main.tf:20  aws_lb_target_group.a["y"]
   rule: pf-elbv2-hc-timeout-interval
 
 ERROR tests/fixtures/dynamic/main.tf:28  aws_s3_object.o
-  tags has 11 entries; S3 allows at most 10 tags on an object
+  Tags has 11 entries; S3 allows at most 10 tags on an object
   fix: Keep at most 10 tags on the object
   rule: tf-s3-object-tag-limit
 
-3 resources, 56 rules checked: 3 errors, 0 warnings
+3 resources, 60 rules checked: 3 errors, 0 warnings
 9 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

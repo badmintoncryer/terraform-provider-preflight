@@ -26,7 +26,7 @@ const terraform = lazy(() => {
 });
 const servicePrefixes = () => fs.readFileSync(cache('names_data.hcl'), 'utf8');
 
-/** The CloudFormation schema: type -> { props }. k is the kind of value */
+/** The names that rules use: type -> { props }. The CloudFormation schema, and what it lacks. k is the kind of value */
 const cloudformation = lazy(() => {
   const db = require('@aws-cdk/aws-service-spec').loadAwsServiceSpecSync();
   const type = (t, seen) => {
@@ -53,7 +53,12 @@ const cloudformation = lazy(() => {
     }
   };
   const props = (ps, seen) => Object.fromEntries(Object.entries(ps).map(([k, p]) => [k, type(p.type, seen)]));
-  return Object.fromEntries(db.all('resource').map((r) => [r.cloudFormationType, { props: props(r.properties, []) }]));
+  const types = Object.fromEntries(
+    db.all('resource').map((r) => [r.cloudFormationType, { props: props(r.properties, []) }]),
+  );
+  // Names from the AWS API, for what CloudFormation does not have (model/extra.yaml of the shared rules)
+  for (const [t, x] of Object.entries(rules().extra ?? {})) types[t] = { props: { ...x.props, ...types[t]?.props } };
+  return types;
 });
 
 module.exports = { ROOT, cache, mapping, json, rules, ruleDir, terraform, servicePrefixes, cloudformation };
