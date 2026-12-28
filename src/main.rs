@@ -6,6 +6,7 @@ mod plan;
 mod provider;
 mod report;
 mod shapes;
+mod shared;
 use anyhow::{Context, Result, bail};
 use std::{
     collections::BTreeSet,
