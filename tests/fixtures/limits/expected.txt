@@ -31,6 +31,20 @@ ERROR tests/fixtures/limits/main.tf:75  aws_lexv2models_bot.range
   idle_session_ttl_in_seconds is 59, but the AWS API takes 60 to 86400
   rule: tf-api-limit
 
-10 resources, 154 rules checked: 8 errors, 0 warnings
+ERROR tests/fixtures/limits/main.tf:97  aws_security_group.apostrophe
+  description is "Traffic from the company's office", which does not match ^[a-zA-Z0-9. _\-:/()#,@\[\]+=&;{}!$*]*$, because of '\''
+  rule: tf-api-limit
+
+ERROR tests/fixtures/limits/main.tf:101  aws_db_subnet_group.japanese
+  Description '本番用' is rejected: RDS treats any character beyond Latin-1 as a non-printable control character
+  fix: Write the description in printable ASCII or Latin-1 characters
+  rule: pf-rds-description-printable
+
+ERROR tests/fixtures/limits/main.tf:112  aws_lb_listener.redirect
+  The redirect path is 'new'; the service takes an absolute path that starts with /
+  fix: Start Path with /
+  rule: pf-elbv2-action-redirect-path-leading-slash
+
+15 resources, 232 rules checked: 11 errors, 0 warnings
 1 findings ignored by comments
-14 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+19 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
