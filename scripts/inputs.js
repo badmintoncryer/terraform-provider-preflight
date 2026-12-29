@@ -61,4 +61,4 @@ const cloudformation = lazy(() => {
   return types;
 });
 
-module.exports = { ROOT, cache, mapping, json, rules, ruleDir, terraform, servicePrefixes, cloudformation };
+module.exports = { ROOT, RULES, cache, mapping, json, rules, ruleDir, terraform, servicePrefixes, cloudformation };

@@ -19,7 +19,7 @@ jobs:
           fetch-depth: 0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The last released version
-      - run: git worktree add -q ../old da2bab1 && cd ../old && cargo build --release --locked --target-dir ../old-target && cp ../old-target/release/tfpf "$GITHUB_WORKSPACE/survey/tfpf-old"
+      - run: git worktree add -q ../old bb031fd && cd ../old && cargo build --release --locked --target-dir ../old-target && cp ../old-target/release/tfpf "$GITHUB_WORKSPACE/survey/tfpf-old"
       - run: cargo build --release --locked && cp target/release/tfpf survey/ && cp tests/corpus/fake-aws.py survey/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

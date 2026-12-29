@@ -17,8 +17,8 @@ For AWS on Terraform: find out that AWS will reject a setting **before** the old
   then rejects the new one, you are left with neither.
 - **It is already on main.** Part of the change is applied, the rest is not, and the fix has to go through review again.
 
-tf-preflight checks about 3,500 of these limits during `terraform plan` and stops there. It does not catch everything;
-see [what it cannot see](#what-it-cannot-see).
+tf-preflight checks about 3,500 of these limits during `terraform plan` and stops there. It also compares about 3,000 attributes
+with [the length, range and pattern that the AWS API takes](#limits-of-the-aws-api). It does not catch everything; see [what it cannot see](#what-it-cannot-see).
 
 ## Use
 
@@ -85,6 +85,22 @@ data "preflight_check" "this" {
 
 New rules can stop a run after an upgrade. `terraform init` pins the version in `.terraform.lock.hcl`, so that happens only when you
 upgrade on purpose.
+
+## Limits of the AWS API
+
+AWS publishes what its API takes. Where no rule looks at an attribute, tf-preflight compares the value with that:
+
+```console
+Error: aws_iam_role.app: description is "Role for the app — read only", which
+does not match ^[\u0009\u000A\u000D\u0020-\u007E\u00A1-\u00FF]*$, because of '—'
+```
+
+| Rule | Finds | Effect |
+|---|---|---|
+| `tf-api-limit` | a value outside the length, range, number of items or pattern | stops the run. It only warns when we have not seen AWS take or turn down any value of that attribute, since the match between the two names is then a guess |
+| `tf-api-value` | a value that is not in the list of the API | warns, because AWS may have added it since |
+
+Both ids work in `tfpf:ignore` and `exclude`, like any other rule.
 
 ## Good to know
 
@@ -154,7 +170,7 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
-- uses: badmintoncryer/terraform-provider-preflight@v0.1.5
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.6
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
@@ -167,7 +183,7 @@ see [action.yml](action.yml). The tag or commit you pin is the version that runs
 version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
-required_version = "0.1.5"                            # refuse to run with any other version
+required_version = "0.1.6"                            # refuse to run with any other version
 exclude          = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
 enforce          = false                              # report only, always exit 0
 ```
@@ -198,6 +214,7 @@ mapping/overrides.yaml   what the generator cannot decide
 mapping/usable.txt       rules that survive the round trip through the mapping (generated)
 mapping/others.json      rules of that list that do not fit a resource that only makes the same thing as another (generated)
 mapping/exceptions.yaml  corrections to that list, with reasons
+mapping/api.json         which member of the AWS API an attribute becomes, for the limits
 mapping/provider.json    rules the AWS provider enforces itself, and since which version (generated)
 scripts/                 what generates them
 action.yml, action/      the GitHub Action
@@ -211,6 +228,11 @@ $ tests/plan-fixtures.sh            # rebuilds the plans (needs terraform, not A
 ```
 
 With `CARGO_PROFILE_RELEASE_LTO=off`, a release build after a change takes about 10 seconds instead of a minute. CI does the same.
+
+`mapping/api.json` was made once, by matching the names in the provider's schema with the API calls in its source. Only what
+`terraform validate` lets through is in it. A `?` marks the ones for which neither the provider's acceptance tests nor its documentation
+nor a deployment of ours has a value. To add an attribute, add a line; `npm run data` checks that both sides exist. The limits themselves
+come from `model/api` of the shared rules.
 
 `tests/fixtures/reject` holds 15 settings that we applied to a real account; AWS rejected all 15. `accept` holds the corrected
 versions, which were all created.

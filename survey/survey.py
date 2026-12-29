@@ -21,7 +21,6 @@ import sys
 import threading
 import time
 
-import api_check
 import hcl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -226,12 +225,6 @@ def one(repo, name, d, i, v, region):
     plan = json.loads(read(w + '/plan.json'))
     rc = {x['address']: x for x in plan.get('resource_changes', []) if x['mode'] == 'managed' and x['type'].startswith('aws_')}
     r.update(stage='checked', errored=bool(plan.get('errored')), resources=len(rc), types=sorted({x['type'] for x in rc.values()}))
-    # Values against the constraints of the AWS API, for limits that no rule has yet
-    try:
-        seen, bad = api_check.check(plan.get('resource_changes', []))
-        r['api_seen'], r['api'] = seen, [[str(v)[:200] for v in b] for b in bad[:300]]
-    except Exception as e:
-        r['api_error'] = repr(e)[:300]
     # The version before the survey, to count what it got wrong
     run(['sh', '-c', f'"{TFPF}-old" -C . --plan plan.json --format json > old.json 2> /dev/null'], w, 120)
     try:

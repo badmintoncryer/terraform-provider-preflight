@@ -49,6 +49,11 @@ fn reject() {
 fn accept() {
     snapshot("accept", 0);
 }
+/// Limits of the AWS API that no rule is about
+#[test]
+fn limits() {
+    snapshot("limits", 1);
+}
 /// Modules, for_each, and a region per resource
 #[test]
 fn module() {
