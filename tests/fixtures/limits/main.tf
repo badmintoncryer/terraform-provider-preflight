@@ -90,3 +90,37 @@ resource "aws_iam_role" "ignored" {
   description        = "Role for the app — read only"
   assume_role_policy = local.trust
 }
+
+# The models of the AWS API do not mention these limits. AWS turned these down too (2026-12-29)
+resource "aws_security_group" "apostrophe" {
+  name        = "example"
+  description = "Traffic from the company's office"
+}
+resource "aws_db_subnet_group" "japanese" {
+  name        = "example"
+  description = "本番用"
+  subnet_ids  = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+}
+resource "aws_lb_listener" "redirect" {
+  load_balancer_arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/example/0123456789abcdef"
+  port              = 80
+  protocol          = "HTTP"
+  default_action {
+    type = "redirect"
+    redirect {
+      status_code = "HTTP_301"
+      path        = "new"
+    }
+  }
+}
+
+# These are fine, though the schema of CloudFormation or the model of the API says that they are not
+resource "aws_cognito_user_pool_client" "parentheses" {
+  name         = "web (dev)"
+  user_pool_id = "us-east-1_example12"
+}
+resource "aws_elasticache_subnet_group" "latin" {
+  name        = "example"
+  description = "Équipe données"
+  subnet_ids  = ["subnet-0123456789abcdef0"]
+}
