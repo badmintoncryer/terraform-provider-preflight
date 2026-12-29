@@ -6,6 +6,7 @@ const YAML = require('yaml');
 const { ROOT, rules, mapping, json, terraform } = require('./inputs.js');
 const { typeAt } = require('./convert.js');
 const { groups, same } = require('./overrides.js')();
+const { limits } = require('./limits.js');
 
 const bundle = rules();
 const { off, on } = YAML.parse(fs.readFileSync(mapping('exceptions.yaml'), 'utf8'));
@@ -132,6 +133,7 @@ const data = {
   map,
   same,
   groups,
+  limits: limits(),
 };
 const out = path.join(ROOT, 'data', 'data.json.gz');
 fs.writeFileSync(out, zlib.gzipSync(JSON.stringify(data), { level: 9 }));

@@ -44,6 +44,9 @@ async function main() {
       if (!accepted.has(`${name} ${rule}`)) (held[rule] ??= []).push(name);
     }
   }
+  // Not a rule that can be held: one attribute in mapping/api.json has the wrong limit
+  if (held['tf-api-limit'])
+    throw new Error(`tf-api-limit stops ${held['tf-api-limit'].join(', ')}: see mapping/api.json`);
   const file = mapping('held.yaml');
   const text = fs.readFileSync(file, 'utf8');
   const all = { ...(YAML.parse(text) ?? {}), ...held };
