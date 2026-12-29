@@ -2870,10 +2870,7 @@
   "spot_price": "auto-scaling:CreateLaunchConfiguration.SpotPrice"
  },
  "aws_launch_template": {
-  "description": "ec2:CreateLaunchTemplate.VersionDescription",
-  "instance_requirements.allowed_instance_types": "?ec2:CreateLaunchTemplateVersion.LaunchTemplateData.InstanceRequirements.AllowedInstanceTypes",
-  "instance_requirements.excluded_instance_types": "?ec2:CreateLaunchTemplateVersion.LaunchTemplateData.InstanceRequirements.ExcludedInstanceTypes",
-  "instance_type": "?ec2:CreateLaunchTemplateVersion.LaunchTemplateData.InstanceType"
+  "description": "ec2:CreateLaunchTemplate.VersionDescription"
  },
  "aws_lb": {
   "customer_owned_ipv4_pool": "elastic-load-balancing-v2:CreateLoadBalancer.CustomerOwnedIpv4Pool",
@@ -3896,19 +3893,9 @@
   "name": "rolesanywhere:CreateTrustAnchor.name",
   "notification_settings.threshold": "rolesanywhere:CreateTrustAnchor.notificationSettings.threshold"
  },
- "aws_route53_hosted_zone_dnssec": {
-  "hosted_zone_id": "?route-53:DisableHostedZoneDNSSEC.HostedZoneId"
- },
- "aws_route53_key_signing_key": {
-  "hosted_zone_id": "?route-53:CreateKeySigningKey.HostedZoneId"
- },
- "aws_route53_query_log": {
-  "zone_id": "?route-53:CreateQueryLoggingConfig.HostedZoneId"
- },
  "aws_route53_record": {
   "health_check_id": "route-53:ChangeResourceRecordSets.ChangeBatch.Changes.ResourceRecordSet.HealthCheckId",
-  "set_identifier": "route-53:ChangeResourceRecordSets.ChangeBatch.Changes.ResourceRecordSet.SetIdentifier",
-  "zone_id": "?route-53:ChangeResourceRecordSets.HostedZoneId"
+  "set_identifier": "route-53:ChangeResourceRecordSets.ChangeBatch.Changes.ResourceRecordSet.SetIdentifier"
  },
  "aws_route53_resolver_config": {
   "resource_id": "route53resolver:UpdateResolverConfig.ResourceId"
