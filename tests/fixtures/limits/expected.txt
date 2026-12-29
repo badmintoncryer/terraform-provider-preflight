@@ -1,0 +1,36 @@
+
+ERROR tests/fixtures/limits/main.tf:20  aws_iam_role.pattern
+  description is "Role for the app — read only", which does not match ^[\u0009\u000A\u000D\u0020-\u007E\u00A1-\u00FF]*$, because of '—'
+  rule: tf-api-limit
+
+ERROR tests/fixtures/limits/main.tf:25  aws_iam_policy.length
+  description has 1001 characters, but the AWS API takes 0 to 1000
+  rule: tf-api-limit
+
+ERROR tests/fixtures/limits/main.tf:31  aws_lambda_function.handler
+  handler is "index .handler", which does not match ^[^\s]+$, because of ' '
+  rule: tf-api-limit
+
+ERROR tests/fixtures/limits/main.tf:40  aws_ssm_parameter.placeholder
+  key_id is "<YOUR KMS KEY ARN HERE>", which does not match ^([a-zA-Z0-9:/_-]+)$
+  rule: tf-api-limit
+
+ERROR tests/fixtures/limits/main.tf:44  aws_wafv2_web_acl.dash
+  description is "WAF for the app — managed rules", which does not match ^[\w+=:#@/\-,\.][\w+=:#@/\-,\.\s]+[\w+=:#@/\-,\.]$, because of '—'
+  rule: tf-api-limit
+
+ERROR tests/fixtures/limits/main.tf:58  aws_codeartifact_repository.length
+  description has 1001 characters, but the AWS API takes 0 to 1000
+  rule: tf-api-limit
+
+ERROR tests/fixtures/limits/main.tf:62  aws_scheduler_schedule.space
+  group_name is "my group", which does not match ^[0-9a-zA-Z-_.]+$, because of ' '
+  rule: tf-api-limit
+
+ERROR tests/fixtures/limits/main.tf:75  aws_lexv2models_bot.range
+  idle_session_ttl_in_seconds is 59, but the AWS API takes 60 to 86400
+  rule: tf-api-limit
+
+10 resources, 154 rules checked: 8 errors, 0 warnings
+1 findings ignored by comments
+14 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

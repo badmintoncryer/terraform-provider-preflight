@@ -3,6 +3,7 @@ use crate::{
     convert::{self, UNKNOWN},
     data::{cfn, data},
     hcl::{self, Tree},
+    limits,
     plan::{self, Maybe, id, native},
     report::{Finding, Report},
     shapes,
@@ -599,6 +600,8 @@ fn pass(
         ignored: 0,
     };
     let mut types: BTreeSet<String> = BTreeSet::new();
+    // What goes past a limit of the AWS API
+    let mut over: Vec<(usize, limits::Hit)> = vec![];
     for (i, r) in rs.iter().enumerate() {
         let place = r.region.as_ref().map_or(r.place.as_str(), |_| "");
         let here = (r.region.clone(), place);
@@ -626,6 +629,10 @@ fn pass(
                 }
             }
         }
+        let raw = Value::Object(raw);
+        let secrets = &r.rc["change"]["after_sensitive"];
+        let found = limits::check(r.ty, &raw, secrets, &r.defaults).into_iter();
+        over.extend(found.map(|h| (i, h)));
         doc.insert(native(i), json!({"Type": r.ty, "Properties": raw}));
         types.insert(r.ty.into());
         info.insert(
@@ -808,7 +815,8 @@ fn pass(
         .flat_map(|r| r["types"].as_array().unwrap())
         .filter_map(Value::as_str)
         .collect();
-    rep.no_rules.retain(|t| !tf_types.contains(t.as_str()));
+    rep.no_rules
+        .retain(|t| !tf_types.contains(t.as_str()) && !d.limits.contains_key(t));
     for r in d.rules.iter().filter(|r| touches(r)) {
         let rid = r["id"].as_str().unwrap();
         if exclude.contains(rid) {
@@ -831,11 +839,30 @@ fn pass(
         s.push_str(r["rego"].as_str().unwrap());
         s.push('\n');
     }
-    for (place, mut res) in docs {
+    // The file and the line of an attribute, and whether a comment there says to leave the rule out
+    let place = |r: &plan::Res, at: &[(String, Option<usize>)], leaf: Option<&str>, rule: &str| {
+        let Some((f, b)) = tree.resource(&r.mkey, r.raw, r.name) else {
+            return Default::default();
+        };
+        let line = hcl::line(f, b, at, leaf);
+        let file = dir
+            .join(&f.path)
+            .components()
+            .skip_while(|c| *c == std::path::Component::CurDir)
+            .collect::<std::path::PathBuf>()
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        (file, line, hcl::ignored(f, b, line, rule))
+    };
+    let replaced = |i: usize| rs[i].rc["change"]["actions"] == json!(["delete", "create"]);
+    // AWS has already accepted a resource that does not change
+    let noop = |i: usize| rs[i].rc["change"]["actions"] == json!(["no-op"]);
+    for (here, mut res) in docs {
         // Only when all of it goes to one account
-        let mut owner = owners.remove(&place).unwrap_or_default().into_iter();
+        let mut owner = owners.remove(&here).unwrap_or_default().into_iter();
         let account = owner.next().flatten().filter(|_| owner.next().is_none());
-        let region = place.0;
+        let region = here.0;
         let here: BTreeSet<String> = res.keys().cloned().collect();
         let mut n = 0;
         for (l, r) in &mut res {
@@ -1023,8 +1050,6 @@ fn pass(
             if inf.unk.contains(&t) {
                 continue;
             }
-            // AWS has already accepted a resource that does not change
-            let noop = |i: usize| rs[i].rc["change"]["actions"] == json!(["no-op"]);
             if noop(own) && noop(inf.i) && all.iter().all(|l| noop(info[l].i)) {
                 continue;
             }
@@ -1055,22 +1080,8 @@ fn pass(
             } else {
                 None
             };
-            let source = tree.resource(&r.mkey, r.raw, r.name);
-            let (file, line) = source
-                .map(|(f, b)| {
-                    (
-                        dir.join(&f.path)
-                            .components()
-                            .skip_while(|c| *c == std::path::Component::CurDir)
-                            .collect::<std::path::PathBuf>()
-                            .display()
-                            .to_string()
-                            .replace('\\', "/"),
-                        hcl::line(f, b, &at, leaf),
-                    )
-                })
-                .unwrap_or_default();
-            if source.is_some_and(|(f, b)| hcl::ignored(f, b, line, &x.rule_id)) {
+            let (file, line, ignored) = place(r, &at, leaf, &x.rule_id);
+            if ignored {
                 rep.ignored += 1;
                 continue;
             }
@@ -1103,7 +1114,7 @@ fn pass(
             // Without create_before_destroy, the old one is already gone when the create fails
             let destroyed = [own, inf.i]
                 .into_iter()
-                .find(|i| rs[*i].rc["change"]["actions"] == json!(["delete", "create"]))
+                .find(|i| replaced(*i))
                 .filter(|_| is_err && !unsure)
                 .map(|i| rs[i].addr.to_string());
             rep.findings.push(Finding {
@@ -1119,6 +1130,38 @@ fn pass(
                 url: x.documentation_url.clone().unwrap_or_default(),
             });
         }
+    }
+    for (i, h) in over {
+        let r = &rs[i];
+        if noop(i) || exclude.contains(h.rule) {
+            continue;
+        }
+        let (file, line, ignored) = place(r, &h.at, None, h.rule);
+        if ignored {
+            rep.ignored += 1;
+            continue;
+        }
+        // A rule says more about it than a number
+        let told = |f: &Finding| {
+            let same = f.address == r.addr && f.line == line && line > 0;
+            same && !limits::RULES.contains(&f.rule.as_str()) && (f.error || !h.sure)
+        };
+        if rep.findings.iter().any(told) {
+            continue;
+        }
+        let name: Vec<&str> = h.at.iter().map(|a| a.0.as_str()).collect();
+        rep.findings.push(Finding {
+            destroyed: (h.sure && replaced(i)).then(|| r.addr.into()),
+            error: h.sure && !warn,
+            unsure: false,
+            rule: h.rule.into(),
+            address: r.addr.into(),
+            file,
+            line,
+            message: format!("{} {}", name.join("."), h.what),
+            fix: String::new(),
+            url: String::new(),
+        });
     }
     // The same rule may look at a resource by itself and together with others
     let mut seen = BTreeSet::new();

@@ -2,6 +2,7 @@ mod check;
 mod convert;
 mod data;
 mod hcl;
+mod limits;
 mod plan;
 mod provider;
 mod report;
@@ -217,6 +218,7 @@ fn run() -> Result<bool> {
         .rules
         .iter()
         .filter_map(|r| r["id"].as_str())
+        .chain(limits::RULES)
         .collect();
     let unknown: Vec<_> = o
         .exclude
