@@ -102,6 +102,26 @@ does not match ^[\u0009\u000A\u000D\u0020-\u007E\u00A1-\u00FF]*$, because of 'â€
 
 Both ids work in `tfpf:ignore` and `exclude`, like any other rule.
 
+### Calls in Step Functions and EventBridge Scheduler
+
+A state machine (`arn:aws:states:::aws-sdk:...` and integrations such as `ecs:runTask`) and a schedule with a universal target
+(`arn:aws:scheduler:::aws-sdk:...`) carry their AWS calls as text. Those are compared with the API as well:
+
+```console
+Error: aws_scheduler_schedule.stop: rds stopDBCluster: has no parameter DBClusterIdentifier; EventBridge
+Scheduler writes it DbClusterIdentifier. AWS turns the schedule down when it is created.
+```
+
+| Rule | Finds | Effect |
+|---|---|---|
+| `pf-api-call-invalid` | a missing parameter, a wrong type, a name in the wrong case, a call that the service cannot make | stops the run |
+| | a value outside the length, range or pattern, or something missing deeper in the input. AWS creates the state machine or the schedule, and the call fails when it runs | warns |
+| `pf-api-call-suspect` | a service, API, parameter or value that the API does not have | warns, because AWS may have added it since |
+
+The provider also asks AWS about a state machine during the plan, but only when all of the definition is known, and not about a schedule.
+Values that are not known yet are left alone: those of other resources, and those with `.$` or `{% %}`. So is a definition from
+`templatefile()` with such values in it. One from `jsonencode()` or a heredoc is read around them.
+
 ## Good to know
 
 The check runs your `terraform plan` a second time, without the state lock and without refreshing, and applies the rules to the result.

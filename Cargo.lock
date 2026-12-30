@@ -1751,6 +1751,7 @@ dependencies = [
  "rcgen",
  "regex",
  "rmp-serde",
+ "serde",
  "serde_json",
  "sysinfo",
  "tokio",

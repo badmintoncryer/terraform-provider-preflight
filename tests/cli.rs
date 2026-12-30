@@ -54,6 +54,11 @@ fn accept() {
 fn limits() {
     snapshot("limits", 1);
 }
+/// AWS calls inside a state machine and a schedule, which the provider hands on as text
+#[test]
+fn calls() {
+    snapshot("calls", 1);
+}
 /// Fields that need each other or shut each other out, which terraform plan takes. The right ones beside them pass, with the arguments
 /// that the provider leaves out (2026-12-30)
 #[test]
