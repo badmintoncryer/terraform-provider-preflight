@@ -17,7 +17,7 @@ For AWS on Terraform: find out that AWS will reject a setting **before** the old
   then rejects the new one, you are left with neither.
 - **It is already on main.** Part of the change is applied, the rest is not, and the fix has to go through review again.
 
-tf-preflight checks about 3,500 of these limits during `terraform plan` and stops there. It also compares about 3,000 attributes
+tf-preflight checks about 3,500 of these limits during `terraform plan` and stops there. It also compares about 3,300 attributes
 with [the length, range and pattern that the AWS API takes](#limits-of-the-aws-api). It does not catch everything; see [what it cannot see](#what-it-cannot-see).
 
 ## Use
@@ -170,7 +170,7 @@ Findings show up as annotations on the lines of the pull request, and as a table
 ```yaml
 - uses: hashicorp/setup-terraform@v3
 - run: terraform init
-- uses: badmintoncryer/terraform-provider-preflight@v0.1.6
+- uses: badmintoncryer/terraform-provider-preflight@v0.1.7
 ```
 
 It runs `terraform plan`, so give the job the credentials that plan needs. If an earlier step already saved a plan, pass it with
@@ -183,7 +183,7 @@ see [action.yml](action.yml). The tag or commit you pin is the version that runs
 version. `.tf-preflight.hcl`, next to your configuration:
 
 ```hcl
-required_version = "0.1.6"                            # refuse to run with any other version
+required_version = "0.1.7"                            # refuse to run with any other version
 exclude          = ["pf-elbv2-hc-timeout-interval"]   # skip a rule
 enforce          = false                              # report only, always exit 0
 ```
