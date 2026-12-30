@@ -36,8 +36,8 @@ ERROR tests/fixtures/limits/main.tf:97  aws_security_group.apostrophe
   rule: tf-api-limit
 
 ERROR tests/fixtures/limits/main.tf:101  aws_db_subnet_group.japanese
-  Description '本番用' is rejected: RDS treats any character beyond Latin-1 as a non-printable control character
-  fix: Write the description in printable ASCII or Latin-1 characters
+  description '本番用' is rejected: RDS treats any character beyond Latin-1 as a non-printable control character
+  fix: Write the description in printable ASCII or Latin-1 characters (0x20-0xFF); keep non-English text in a tag value instead
   rule: pf-rds-description-printable
 
 ERROR tests/fixtures/limits/main.tf:112  aws_lb_listener.redirect
@@ -45,6 +45,6 @@ ERROR tests/fixtures/limits/main.tf:112  aws_lb_listener.redirect
   fix: Start Path with /
   rule: pf-elbv2-action-redirect-path-leading-slash
 
-15 resources, 232 rules checked: 11 errors, 0 warnings
+15 resources, 233 rules checked: 11 errors, 0 warnings
 1 findings ignored by comments
 19 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
