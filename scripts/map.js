@@ -336,11 +336,12 @@ for (const key of Object.keys(ov.attrs).filter((k) => k.includes('@'))) {
   const there = new Set(tleaves(tf[t].block).flatMap((l) => l.p.map((_, i) => plain({ p: l.p.slice(0, i + 1) }))));
   const has = (p) => p.t === '' || there.has(p.t.replace(/\[\d*\]/g, ''));
   const mine = new Set((own.pairs || []).map((p) => p.c));
+  const gone = (p) => (own.drop || []).some((d) => p.c === d || p.c.startsWith(`${d}.`));
   ov.attrs[key] = {
     when: first.when,
     ...own,
     sub: [...(own.sub || []), ...(first.sub || []).filter(has)],
-    pairs: [...(first.pairs || []).filter((p) => has(p) && !mine.has(p.c)), ...(own.pairs || [])],
+    pairs: [...(first.pairs || []).filter((p) => has(p) && !mine.has(p.c) && !gone(p)), ...(own.pairs || [])],
     drop: [...(first.drop || []), ...(own.drop || [])],
   };
   types[key] = { t, how: 'manual' };

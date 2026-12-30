@@ -13,8 +13,8 @@ use std::{
     sync::OnceLock,
 };
 
-/// Where the provider's default differs from CloudFormation's default
-const KEEP: [&str; 1] = ["return_data"];
+/// Where the provider's default differs from CloudFormation's default, or goes against another argument that is written
+const KEEP: [&str; 3] = ["return_data", "atime", "mtime"];
 
 pub struct Res<'a> {
     pub rc: &'a Value,

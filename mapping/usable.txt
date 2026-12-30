@@ -529,6 +529,8 @@ pf-athena-wg-output-location-s3-uri
 pf-athena-wg-spark-requires-execution-role
 pf-athena-wg-spark-requires-result-configuration
 pf-athena-wg-sse-kms-requires-key
+pf-autoscalingplans-predictive-capacity-buffer
+pf-autoscalingplans-predictive-load-metric
 pf-avp-identity-source-one-per-policy-store
 pf-avp-oidc-issuer-no-query-or-fragment
 pf-avp-oidc-requires-principal-entity-type
@@ -903,6 +905,7 @@ pf-cassandra-keyspace-multiregion-partition
 pf-cassandra-keyspace-name-reserved
 pf-cassandra-keyspace-regionlist-includes-current
 pf-cassandra-multiregion-table-cmk
+pf-ce-anomaly-monitor-type-fields
 pf-cfn-export-name-charset
 pf-cfn-export-name-duplicate
 pf-cfn-export-name-max
@@ -1052,6 +1055,7 @@ pf-cloudwatch-alarm-comparison-operator-enum
 pf-cloudwatch-alarm-ec2-action-instance-id
 pf-cloudwatch-alarm-ec2-action-metric-math
 pf-cloudwatch-alarm-ec2-action-region
+pf-cloudwatch-alarm-evaluation-interval
 pf-cloudwatch-alarm-evaluation-window
 pf-cloudwatch-alarm-expressions-max
 pf-cloudwatch-alarm-low-sample-enum
@@ -1124,6 +1128,7 @@ pf-cloudwatch-threshold-metric-id
 pf-codebuild-artifacts-encryption-disabled-s3-only
 pf-codebuild-artifacts-no-artifacts-no-location
 pf-codebuild-artifacts-s3-location-required
+pf-codebuild-attribute-based-compute-needs-fleet
 pf-codebuild-badge-not-supported-for-s3-source
 pf-codebuild-badge-not-with-codepipeline-source
 pf-codebuild-build-batch-timeout-range
@@ -1137,6 +1142,7 @@ pf-codebuild-environment-variable-name-reserved
 pf-codebuild-environment-variable-name-unique
 pf-codebuild-file-system-location-format
 pf-codebuild-file-system-locations-need-privileged-mode
+pf-codebuild-fleet-attribute-based-compute-configuration
 pf-codebuild-git-submodules-config-git-sources-only
 pf-codebuild-lambda-compute-no-privileged-mode
 pf-codebuild-local-source-cache-needs-source
@@ -1176,6 +1182,7 @@ pf-codecommit-trigger-events-all-exclusive
 pf-codecommit-trigger-events-required
 pf-codecommit-trigger-name-unique
 pf-codecommit-triggers-max-10
+pf-codeconnections-provider-endpoint-required
 pf-codedeploy-app-compute-platform-value
 pf-codedeploy-config-compute-platform-value
 pf-codedeploy-config-fleet-percent-range
@@ -1421,6 +1428,9 @@ pf-config-rule-scope-tag-value-requires-tag-key
 pf-config-rule-source-detail-event-source
 pf-config-rule-source-detail-frequency-requires-scheduled
 pf-config-rule-source-identifier-required
+pf-datasync-task-atime-mtime
+pf-dax-description-printable
+pf-dms-description-printable
 pf-dms-endpoint-engine-direction
 pf-dms-endpoint-engine-name
 pf-dms-endpoint-identifier-format
@@ -1433,6 +1443,7 @@ pf-dms-subnet-group-identifier
 pf-docdb-backup-maintenance-overlap
 pf-docdb-backup-window-duration
 pf-docdb-backup-window-format
+pf-docdb-description-printable
 pf-docdb-eventsub-sourceids-need-sourcetype
 pf-docdb-instance-az-region
 pf-docdb-maintenance-window-duration
@@ -1540,6 +1551,7 @@ pf-ec2-client-vpn-cidr-size
 pf-ec2-client-vpn-connection-log
 pf-ec2-client-vpn-port
 pf-ec2-client-vpn-session-timeout
+pf-ec2-client-vpn-transit-gateway-zones-exclusive
 pf-ec2-cpu-options-combination
 pf-ec2-credit-specification-burstable
 pf-ec2-customer-gateway-bgp-asn-range
@@ -1548,11 +1560,17 @@ pf-ec2-dhcp-options-empty
 pf-ec2-dhcp-server-address
 pf-ec2-eip-association-exclusive
 pf-ec2-enclave-hibernation-exclusive
+pf-ec2-eni-description
+pf-ec2-eni-ipv4-prefix-count-exclusive
 pf-ec2-eni-private-ip-in-subnet
+pf-ec2-fleet-instance-pools-strategy
+pf-ec2-fleet-maintenance-strategies-type
+pf-ec2-fleet-rebalance-termination-delay
 pf-ec2-flow-log-aggregation-interval
 pf-ec2-flow-log-destination-config
 pf-ec2-flow-log-format-fields
 pf-ec2-flow-log-transit-gateway-traffic-type
+pf-ec2-host-instance-family-type-exclusive
 pf-ec2-host-resource-group-tenancy
 pf-ec2-image-name-length
 pf-ec2-instance-ami-arch
@@ -1561,6 +1579,7 @@ pf-ec2-instance-ipv6-exclusive
 pf-ec2-instance-requirements-exclusive
 pf-ec2-key-pair-name-whitespace
 pf-ec2-launch-template-name
+pf-ec2-launch-template-prefix-count-exclusive
 pf-ec2-nacl-rule-number-range
 pf-ec2-nacl-rule-number-unique
 pf-ec2-natgw-allocation
@@ -1573,6 +1592,7 @@ pf-ec2-prefix-list-address-family
 pf-ec2-prefix-list-entry-unique
 pf-ec2-prefix-list-max-entries
 pf-ec2-prefix-list-name-reserved
+pf-ec2-route-server-persist-routes-duration
 pf-ec2-route-target-exactly-one
 pf-ec2-secondary-network-cidr-size
 pf-ec2-sg-cidr-valid
@@ -1706,6 +1726,7 @@ pf-ecs-secrets-without-execution-role
 pf-ecs-service-codedeploy-lb
 pf-ecs-service-daemon-desired-count
 pf-ecs-service-deployment-percent
+pf-ecs-service-deployment-strategy-configuration
 pf-ecs-service-fargate-placement
 pf-ecs-service-launch-type-capacity-provider
 pf-ecs-service-lb-target-exclusive
@@ -1743,6 +1764,7 @@ pf-ecs-taskdef-family
 pf-ecs-taskset-lb-container-missing
 pf-ecs-taskset-platform-version-ec2
 pf-ecs-ulimit-soft-over-hard
+pf-ecs-volume-initialization-rate-needs-snapshot
 pf-ecs-volume-not-referenced
 pf-ecs-volumesfrom-source-container-missing
 pf-ecs-windows-arm64
@@ -1840,10 +1862,12 @@ pf-elasticache-auth-token
 pf-elasticache-cache-cluster-nodes
 pf-elasticache-cluster-mode-parameter-group
 pf-elasticache-data-tiering-node-type
+pf-elasticache-description-printable
 pf-elasticache-engine
 pf-elasticache-identifier
 pf-elasticache-kms-key
 pf-elasticache-maintenance-window
+pf-elasticache-node-group-replica-zones-count
 pf-elasticache-num-cache-nodes-min
 pf-elasticache-port
 pf-elasticache-preferred-availability-zones
@@ -1994,6 +2018,7 @@ pf-elbv2-rule-priority-unique
 pf-elbv2-rule-regex-and-values-exclusive
 pf-elbv2-rule-source-ip-broadcast
 pf-elbv2-rule-source-ip-cidr
+pf-elbv2-rule-transform-config
 pf-elbv2-rule-value-length-128
 pf-elbv2-stickiness-type-protocol
 pf-elbv2-tcp-health-check-path
@@ -2162,6 +2187,7 @@ pf-firehose-snowflake-user
 pf-firehose-snowflake-variant-columns
 pf-firehose-splunk-hec-endpoint-https
 pf-firehose-stream-name-pattern
+pf-fis-stop-condition-value
 pf-fsx-windows-ad-fqdn-max-47
 pf-ga-ec2-endpoint-client-ip-preservation
 pf-ga-endpoint-group-region-supported
@@ -2306,6 +2332,10 @@ pf-iam-trust-policy-no-resource
 pf-iam-trust-policy-principal-star-string
 pf-iam-trust-policy-service-principal
 pf-iam-trust-policy-service-wildcard
+pf-imagebuilder-container-recipe-dockerfile-exclusive
+pf-imagebuilder-infrastructure-subnet-security-groups
+pf-imagebuilder-workflow-document-exactly-one
+pf-imagebuilder-workflows-execution-role
 pf-iot-authorizer-function-region
 pf-iot-authorizer-name-charset
 pf-iot-authorizer-signing-keys
@@ -2329,6 +2359,8 @@ pf-iot-sql-version-value
 pf-iot-thing-attribute-count
 pf-iot-thinggroup-attribute-count
 pf-iot-topicrule-role-account
+pf-ivs-recording-thumbnail-interval
+pf-kendra-custom-data-source-fields
 pf-kinesis-consumer-count
 pf-kinesis-consumer-duplicate-name
 pf-kinesis-consumer-stream-region
@@ -2373,6 +2405,7 @@ pf-kms-key-rotation
 pf-kms-key-spec-region
 pf-kms-key-spec-usage
 pf-kms-replica-primary-arn
+pf-lakeformation-data-cells-filter-columns-exactly-one
 pf-lambda-accelerator-requires-capacity-provider
 pf-lambda-alias-additional-version-not-latest
 pf-lambda-alias-additional-versions-max-one
@@ -2553,6 +2586,7 @@ pf-logs-subscription-destination-vendor
 pf-logs-subscription-firehose-role
 pf-logs-subscription-kinesis-role
 pf-logs-subscription-lambda-no-role
+pf-logs-transformer-flattened-element
 pf-logs-transformer-grok-pattern
 pf-logs-transformer-parser-first
 pf-mediaconvert-q-pricingplan-enum
@@ -2560,6 +2594,7 @@ pf-mediaconvert-q-reserved-needs-plan
 pf-mediaconvert-q-status-enum
 pf-memorydb-acl-default-user
 pf-memorydb-data-tiering-node-type
+pf-memorydb-description-printable
 pf-memorydb-engine
 pf-memorydb-identifier
 pf-memorydb-kms-key-region
@@ -2809,6 +2844,7 @@ pf-rds-event-subscription-categories
 pf-rds-event-subscription-categories-require-type
 pf-rds-event-subscription-source-ids-require-type
 pf-rds-event-subscription-source-type-values
+pf-rds-global-cluster-inherited-fields
 pf-rds-global-write-forwarding-requires-global
 pf-rds-gp3-iops-storage-threshold
 pf-rds-iam-auth-engine
@@ -2857,6 +2893,7 @@ pf-redshift-availability-zone-region
 pf-redshift-cluster-type-enum
 pf-redshift-cluster-version-1-0
 pf-redshift-dbname-lowercase
+pf-redshift-description-printable
 pf-redshift-elastic-ip-publicly-accessible
 pf-redshift-event-subscription-aws-managed-key
 pf-redshift-eventsub-sourceids-need-sourcetype
@@ -2889,6 +2926,9 @@ pf-redshiftserverless-max-capacity-ge-base
 pf-redshiftserverless-port-range
 pf-redshiftserverless-price-performance-level-enum
 pf-redshiftserverless-workgroup-subnet-az-count
+pf-resourcegroups-query-configuration-exclusive
+pf-resourcegroups-query-type-fields
+pf-rolesanywhere-notification-threshold
 pf-route53-alias-apex-to-cname
 pf-route53-alias-beanstalk-zone-id
 pf-route53-alias-cloudfront-zone-id
@@ -3198,6 +3238,7 @@ pf-s3express-kms-key-with-aes256
 pf-s3express-lifecycle-expiration-positive
 pf-s3express-lifecycle-object-size-order
 pf-s3express-lifecycle-rule-no-action
+pf-s3vectors-encryption-kms-key
 pf-scheduler-date-format
 pf-scheduler-flexible-time-window
 pf-scheduler-flexible-window
