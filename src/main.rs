@@ -1,3 +1,4 @@
+mod calls;
 mod check;
 mod convert;
 mod data;
@@ -219,6 +220,7 @@ fn run() -> Result<bool> {
         .iter()
         .filter_map(|r| r["id"].as_str())
         .chain(limits::RULES)
+        .chain(calls::RULES)
         .collect();
     let unknown: Vec<_> = o
         .exclude
