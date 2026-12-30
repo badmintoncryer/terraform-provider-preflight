@@ -3,7 +3,7 @@
 #
 #   resource     The matching Terraform resource. null means that there is none
 #   branches     Says only that this branch and that branch are the same. The leaves below are matched automatically
-#   attributes   Matches leaf to leaf. map translates values, as is a kind such as a JSON string
+#   attributes   Matches leaf to leaf. map translates values (null is the same as not there), as is a kind such as a JSON string
 #   merge        Brings what is a separate resource into its parent. link is the attribute that points at the parent. Written as +<as> on the right
 #   settings     Settings that are a list of Key and Value
 #   code         Shapes that cannot be written one to one. The name of a function in both scripts/convert.js and src/convert.rs
@@ -11,7 +11,7 @@
 #   when         Properties that have the same value for every resource of this kind
 #   beside       An argument that is a resource of its own in CloudFormation. self is its property that names the parent
 #   gather       A type that stands for all the resources of another type with the same value in the property by
-#   drop         Matches of the automatic mapping that are wrong
+#   drop         Matches of the automatic mapping that are wrong. In AWS::X@aws_y also what is written for AWS::X, with all that is under it
 #
 # In merge, into puts the separate resource into a list that the parent has itself, and take says what of it goes there.
 #
@@ -218,6 +218,10 @@ AWS::AutoScaling::WarmPool:
   self: AutoScalingGroupName
   branches:
     - " <- warm_pool[0]"
+AWS::AutoScalingPlans::ScalingPlan:
+  attributes:
+    - ScalingPlanName <- name
+    - ApplicationSource.CloudFormationStackARN <- application_source[0].cloudformation_stack_arn
 AWS::Backup::BackupPlan:
   branches:
     - BackupPlan.BackupPlanRule[] <- rule[]
@@ -375,6 +379,12 @@ AWS::Budgets::Budget:
     - NotificationsWithSubscribers[].Notification <- notification[]
     - "Budget <- "
   code: budget
+AWS::CE::AnomalySubscription:
+  attributes:
+    # Only whether it is there. The provider writes the expression itself
+    - to: ThresholdExpression
+      from: threshold_expression[0]
+      value: "{}"
 AWS::Cassandra::Keyspace:
   resource: aws_keyspaces_keyspace
 AWS::Cassandra::Table:
@@ -521,6 +531,9 @@ AWS::CloudWatch::Alarm:
     - Metrics[].MetricStat.Period <- metric_query[].metric[0].period
     - Metrics[].MetricStat.Stat <- metric_query[].metric[0].stat
     - Metrics[].MetricStat.Unit <- metric_query[].metric[0].unit
+    - EvaluationCriteria.PromQLCriteria.Query <- evaluation_criteria[0].promql_criteria[0].query
+    - EvaluationCriteria.PromQLCriteria.PendingPeriod <- evaluation_criteria[0].promql_criteria[0].pending_period
+    - EvaluationCriteria.PromQLCriteria.RecoveryPeriod <- evaluation_criteria[0].promql_criteria[0].recovery_period
 AWS::CloudWatch::AnomalyDetector:
   resource: null
 AWS::CloudWatch::Dashboard:
@@ -752,6 +765,10 @@ AWS::EC2::CustomerGateway:
   resource: aws_customer_gateway
 AWS::EC2::DHCPOptions:
   resource: aws_vpc_dhcp_options
+AWS::EC2::EC2Fleet:
+  # The provider sends it only with lowestPrice, and a plan does not tell its default of 1 from a written one
+  drop:
+    - SpotOptions.InstancePoolsToUseCount
 AWS::EC2::EIPAssociation:
   resource: aws_eip_association
   attributes:
@@ -810,6 +827,9 @@ AWS::EC2::InternetGateway:
 AWS::EC2::LaunchTemplate:
   branches:
     - "LaunchTemplateData <- "
+  attributes:
+    - LaunchTemplateData.NetworkInterfaces[].Ipv4Prefixes[].Ipv4Prefix <- network_interfaces[].ipv4_prefixes[]
+    - LaunchTemplateData.NetworkInterfaces[].Ipv6Prefixes[].Ipv6Prefix <- network_interfaces[].ipv6_prefixes[]
 AWS::EC2::NatGateway:
   resource: aws_nat_gateway
 AWS::EC2::NetworkAcl:
@@ -820,6 +840,8 @@ AWS::EC2::NetworkInterface:
   resource: aws_network_interface
   attributes:
     - PrivateIpAddress <- private_ip
+    - Ipv4Prefixes[].Ipv4Prefix <- ipv4_prefixes[]
+    - Ipv6Prefixes[].Ipv6Prefix <- ipv6_prefixes[]
 AWS::EC2::PrefixList:
   resource: aws_ec2_managed_prefix_list
   merge:
@@ -831,6 +853,8 @@ AWS::EC2::PrefixList:
         description: description
 AWS::EC2::Route:
   resource: aws_route
+AWS::EC2::RouteServer:
+  resource: aws_vpc_route_server
 AWS::EC2::RouteTable:
   resource: aws_route_table
 AWS::EC2::SecurityGroup:
@@ -847,6 +871,23 @@ AWS::EC2::SecurityGroupIngress:
   resource: aws_vpc_security_group_ingress_rule
   attributes:
     - SourceSecurityGroupId <- referenced_security_group_id
+AWS::EC2::SpotFleet:
+  resource: aws_spot_fleet_request
+  branches:
+    - "SpotFleetRequestConfigData <- "
+  attributes:
+    - SpotFleetRequestConfigData.Type <- fleet_type
+    - SpotFleetRequestConfigData.InstanceInterruptionBehavior <- instance_interruption_behaviour
+    - SpotFleetRequestConfigData.LaunchSpecifications[].ImageId <- launch_specification[].ami
+    - SpotFleetRequestConfigData.LaunchSpecifications[].Placement.AvailabilityZone <- launch_specification[].availability_zone
+    - SpotFleetRequestConfigData.LaunchSpecifications[].SecurityGroups[].GroupId <- launch_specification[].vpc_security_group_ids[]
+    # The provider leaves out the default of 1
+    - to: SpotFleetRequestConfigData.InstancePoolsToUseCount
+      from: instance_pools_to_use_count
+      map:
+        "1": null
+  skip:
+    pf-ec2-fleet-rebalance-termination-delay: The provider has no termination_delay here, and a later version that has it would look as if it were missing
 AWS::EC2::Subnet:
   resource: aws_subnet
 AWS::EC2::SubnetCidrReservation:
@@ -1164,6 +1205,10 @@ AWS::ElasticLoadBalancingV2::ListenerRule:
   attributes:
     - Actions[].ForwardConfig.TargetGroupStickinessConfig.Enabled <- action[].forward[0].stickiness[0].enabled
     - Actions[].ForwardConfig.TargetGroupStickinessConfig.DurationSeconds <- action[].forward[0].stickiness[0].duration
+    - Transforms[].HostHeaderRewriteConfig.Rewrites[].Regex <- transform[].host_header_rewrite_config[0].rewrite[].regex
+    - Transforms[].HostHeaderRewriteConfig.Rewrites[].Replace <- transform[].host_header_rewrite_config[0].rewrite[].replace
+    - Transforms[].UrlRewriteConfig.Rewrites[].Regex <- transform[].url_rewrite_config[0].rewrite[].regex
+    - Transforms[].UrlRewriteConfig.Rewrites[].Replace <- transform[].url_rewrite_config[0].rewrite[].replace
   code: lbcond
 AWS::ElasticLoadBalancingV2::LoadBalancer:
   resource: aws_lb
@@ -1295,6 +1340,27 @@ AWS::Events::Rule:
     - resource: aws_cloudwatch_event_target
       link: rule
       as: target
+AWS::FIS::ExperimentTemplate:
+  attributes:
+    - Actions[].ActionId <- action[].action_id
+    - Actions[].Description <- action[].description
+    - Actions[].StartAfter <- action[].start_after
+    - Actions[].Parameters[] <- action[].parameter[].value
+    - Actions[].Targets[] <- action[].target[].value
+    - Targets[].ResourceType <- target[].resource_type
+    - Targets[].SelectionMode <- target[].selection_mode
+    - Targets[].ResourceArns <- target[].resource_arns
+    - Targets[].Parameters <- target[].parameters
+    - Targets[].Filters[].Path <- target[].filter[].path
+    - Targets[].Filters[].Values <- target[].filter[].values
+    - Targets[].ResourceTags[] <- target[].resource_tag[].value
+    - LogConfiguration.CloudWatchLogsConfiguration.LogGroupArn <- log_configuration[0].cloudwatch_logs_configuration[0].log_group_arn
+  keyed:
+    - Actions[].Parameters <- action[].parameter[].key
+    - Actions[].Targets <- action[].target[].key
+    - Targets[].ResourceTags <- target[].resource_tag[].key
+    - Actions <- action[].name
+    - Targets <- target[].name
 AWS::FSx::FileSystem:
   resource: aws_fsx_windows_file_system
   when:
@@ -1700,6 +1766,14 @@ AWS::KinesisFirehose::DeliveryStream:
     - RedshiftDestinationConfiguration.S3BackupConfiguration.CloudWatchLoggingOptions.LogGroupName <- redshift_configuration[0].s3_backup_configuration[0].cloudwatch_logging_options[0].log_group_name
     - RedshiftDestinationConfiguration.S3BackupConfiguration.CloudWatchLoggingOptions.LogStreamName <- redshift_configuration[0].s3_backup_configuration[0].cloudwatch_logging_options[0].log_stream_name
   code: firehose
+AWS::LakeFormation::DataCellsFilter:
+  branches:
+    - " <- table_data[0]"
+  attributes:
+    # An empty block means every column
+    - to: ColumnWildcard
+      from: table_data[0].column_wildcard[0]
+      value: {}
 AWS::Lambda::Alias:
   attributes:
     - to: RoutingConfig.AdditionalVersionWeights
@@ -1907,6 +1981,17 @@ AWS::RDS::DBProxyTargetGroup:
       value: default
 AWS::RDS::EventSubscription:
   resource: aws_db_event_subscription
+AWS::RDS::GlobalCluster:
+  attributes:
+    - DatabaseName <- database_name
+    # The provider sends it only when it is true
+    - to: StorageEncrypted
+      from: storage_encrypted
+      map:
+        "false": null
+  # The provider does not send engine_version together with source_db_cluster_identifier
+  drop:
+    - EngineVersion
 AWS::Redshift::Cluster:
   attributes:
     - DBName <- database_name
@@ -2636,3 +2721,26 @@ aws_alb_target_group:
   same: aws_lb_target_group
 aws_alb_target_group_attachment:
   same: aws_lb_target_group_attachment
+AWS::EC2::VPCCidrBlock@aws_vpc_ipv6_cidr_block_association:
+  attributes:
+    - AmazonProvidedIpv6CidrBlock <- assign_generated_ipv6_cidr_block
+AWS::FSx::FileSystem@aws_fsx_openzfs_file_system:
+  when:
+    FileSystemType: OPENZFS
+  branches:
+    - OpenZFSConfiguration.ReadCacheConfiguration <- read_cache_configuration[0]
+    - OpenZFSConfiguration.RootVolumeConfiguration <- root_volume_configuration[0]
+    - OpenZFSConfiguration.DiskIopsConfiguration <- disk_iops_configuration[0]
+  attributes:
+    - StorageCapacity <- storage_capacity
+    - StorageType <- storage_type
+    - KmsKeyId <- kms_key_id
+    - OpenZFSConfiguration.DeploymentType <- deployment_type
+    - OpenZFSConfiguration.ThroughputCapacity <- throughput_capacity
+    - OpenZFSConfiguration.PreferredSubnetId <- preferred_subnet_id
+    - OpenZFSConfiguration.ReadCacheConfiguration.SizeGiB <- read_cache_configuration[0].size
+    - OpenZFSConfiguration.RootVolumeConfiguration.NfsExports[].ClientConfigurations[].Clients <- root_volume_configuration[0].nfs_exports[].client_configurations[].clients
+    - OpenZFSConfiguration.RootVolumeConfiguration.NfsExports[].ClientConfigurations[].Options <- root_volume_configuration[0].nfs_exports[].client_configurations[].options
+  drop:
+    - WindowsConfiguration
+    - OpenZFSConfiguration.RootVolumeConfiguration.NfsExports[].ClientConfigurations

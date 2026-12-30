@@ -29,6 +29,8 @@ off:
   pf-dynamodb-global-table-replica-sse-key-coverage: Comes from the resource handler of CloudFormation, and it is not confirmed that the API refuses it
   pf-route53-recordsetgroup-max-1000-elements: The provider sends each record by itself
   pf-route53-recordsetgroup-max-32000-chars: Same as above
+  pf-ecs-service-deployment-strategy-configuration: The provider sends canary_configuration only with CANARY and linear_configuration only with LINEAR
+  pf-codeconnections-provider-endpoint-required: The provider does not take this provider type
   # Limits of CloudFormation or its resource handlers, not of the AWS API that the provider calls
   pf-ssm-parameter-enums: SecureString is only impossible in CloudFormation
   pf-cloudfront-origin-config-required: The provider adds an empty s3_origin_config when an origin has none
@@ -48,3 +50,7 @@ on:
   pf-cognito-email-sourcearn-region: One of the templates that are accepted is for another Region
   pf-iam-user-group-inline-policies-total-size: In Terraform each policy is a resource of its own, and the template has them inside the user
   pf-iam-inline-policy-size: There are two forms, inline_policy and aws_iam_role_policy, and a round trip turns them into one
+  pf-ce-anomaly-subscription-threshold-exactly-one: The template has the expression as text, and the mapping only says whether threshold_expression is there
+  pf-dms-endpoint-s3-cdc-inserts-exclusive: Only aws_dms_s3_endpoint has these settings, not aws_dms_endpoint
+  pf-ec2-vpc-cidr-block-ipv6-pool: Only aws_vpc_ipv6_cidr_block_association has them, not aws_vpc_ipv4_cidr_block_association
+  pf-fsx-openzfs-read-cache-size: Only aws_fsx_openzfs_file_system has the read cache, not aws_fsx_windows_file_system
