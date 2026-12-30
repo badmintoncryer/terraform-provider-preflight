@@ -1,4 +1,4 @@
-# Uses the published 0.1.7 the way a user does, from the release and from the Terraform Registry. Only on this branch.
+# Uses the published 0.1.8 the way a user does, from the release and from the Terraform Registry. Only on this branch.
 name: published
 on:
   push:
@@ -10,13 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          gh release download v0.1.7 -R "$GITHUB_REPOSITORY" -D d; cd d; ls -l; n=0
+          gh release download v0.1.8 -R "$GITHUB_REPOSITORY" -D d; cd d; ls -l; n=0
           for f in *; do
-            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/tags/v0.1.7 --source-digest 7ec1e8da271dd4bc26dafc59d3f84715687ad5d5 > /dev/null
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/tags/v0.1.8 --source-digest 2358ab5c8fd54a740a20a5ce602f544505046f81 > /dev/null
             echo "verified $f"; n=$((n + 1))
           done
           echo "$n files"
-          gh release verify v0.1.7 -R "$GITHUB_REPOSITORY"
+          gh release verify v0.1.8 -R "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
   registry:
@@ -24,11 +24,11 @@ jobs:
     steps:
       - run: |
           u=https://registry.terraform.io/v1/providers/badmintoncryer/preflight
-          for i in $(seq 40); do curl -sS $u/versions | grep -q '"0.1.7"' && break; sleep 15; done; date -u
-          curl -sS $u/versions; echo; curl -sS $u/0.1.7 | jq -c '{version,tag,published_at,tier}'
-          curl -sSL https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.7/terraform-provider-preflight_0.1.7_SHA256SUMS -o sums
+          for i in $(seq 40); do curl -sS $u/versions | grep -q '"0.1.8"' && break; sleep 15; done; date -u
+          curl -sS $u/versions; echo; curl -sS $u/0.1.8 | jq -c '{version,tag,published_at,tier}'
+          curl -sSL https://github.com/$GITHUB_REPOSITORY/releases/download/v0.1.8/terraform-provider-preflight_0.1.8_SHA256SUMS -o sums
           for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
-            curl -sS $u/0.1.7/download/$p > d.json
+            curl -sS $u/0.1.8/download/$p > d.json
             f=$(jq -r .filename d.json); s=$(jq -r .shasum d.json)
             curl -sSL "$(jq -r .download_url d.json)" -o f.zip
             echo "$p $f key $(jq -r '[.signing_keys.gpg_public_keys[].key_id]|join(",")' d.json) protocols $(jq -c .protocols d.json)"
@@ -50,13 +50,13 @@ jobs:
       AWS_EC2_METADATA_DISABLED: 'true'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with: { ref: 7ec1e8da271dd4bc26dafc59d3f84715687ad5d5, persist-credentials: false }
+        with: { ref: 2358ab5c8fd54a740a20a5ce602f544505046f81, persist-credentials: false }
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with: { terraform_wrapper: false }
       - run: |
           mkdir t && cp tests/fixtures/provider/main.tf t/ && cd t
           terraform init -input=false -no-color
-          grep -A4 preflight .terraform.lock.hcl; grep -q '"0.1.7"' .terraform.lock.hcl
+          grep -A4 preflight .terraform.lock.hcl; grep -q '"0.1.8"' .terraform.lock.hcl
           code=0; terraform plan -no-color -input=false -var timeout=20 > out.txt 2>&1 || code=$?
           cat out.txt; [ $code = 1 ]; grep -q "health_check.timeout 20 is not smaller" out.txt
       # The mistake that 0.1.2 made: only the tag of an old cluster changes. The other two resources have to be found still
@@ -175,7 +175,7 @@ jobs:
           cat out.txt; [ $code = 1 ]
           for r in aws_acm_certificate.no_method aws_autoscaling_group.case aws_iam_account_password_policy.long; do grep -q "$r" out.txt; done
           ! grep -i "error" -A6 out.txt | grep -q "aws_cloudwatch_metric_alarm.quiet"
-      # New in 0.1.7: the limits of the AWS API, errors and warnings, and values that AWS takes
+      # From 0.1.7: the limits of the AWS API, errors and warnings, and values that AWS takes
       - run: |
           mkdir v7 && cd v7 && sed '/^resource/,$d' ../s/main.tf > main.tf
           cat >> main.tf <<'T'
@@ -215,6 +215,25 @@ jobs:
           cat out.txt; [ $code = 1 ]
           for r in aws_security_group.quote aws_dynamodb_table.space aws_db_subnet_group.japanese; do grep -q "$r" out.txt; done
           ! grep -iE "error|warning" -A6 out.txt | grep -qE "aws_db_subnet_group.accent|aws_route53_record.prefix"
+      # New in 0.1.8: fields that need each other. All that is named bad is found, and nothing that is named good
+      - run: |
+          mkdir v8 && sed '/^  required_providers/d' tests/fixtures/fields/main.tf > v8/main.tf && cd v8
+          cat > preflight.tf <<'T'
+          terraform {
+            required_providers {
+              aws       = { source = "hashicorp/aws", version = ">= 6.0" }
+              preflight = { source = "badmintoncryer/preflight" }
+            }
+          }
+          data "preflight_check" "this" {}
+          T
+          terraform init -input=false -no-color > /dev/null
+          code=0; terraform plan -no-color -input=false > out.txt 2>&1 || code=$?
+          cat out.txt; [ $code = 1 ]
+          grep -E '^resource "' main.tf | sed -E 's/resource "([^"]+)" "([^"]+)".*/\1.\2/' > all
+          grep '\.bad' all | while read -r r; do grep -qE "$(echo "$r" | sed 's/\./\\./')([^_a-z]|$)" out.txt || { echo "not found: $r"; exit 1; }; done
+          for r in $(grep '\.good' all); do if grep -E "(Error|ERROR|Warning|WARN)" -A8 out.txt | grep -qE "$(echo "$r" | sed 's/\./\\./')([^_a-z]|$)"; then echo "wrong: $r"; exit 1; fi; done
+          echo "$(grep -c '\.bad' all) found, $(grep -c '\.good' all) quiet"
       # The same checks as before a release, but with the provider from the Registry
       - run: |
           echo 'provider_installation { direct {} }' > ~/direct.tfrc
@@ -229,13 +248,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with: { ref: 7ec1e8da271dd4bc26dafc59d3f84715687ad5d5, persist-credentials: false }
-      # The commit of v0.1.7. This repository takes actions by commit only
-      - uses: badmintoncryer/terraform-provider-preflight@7ec1e8da271dd4bc26dafc59d3f84715687ad5d5
+        with: { ref: 2358ab5c8fd54a740a20a5ce602f544505046f81, persist-credentials: false }
+      # The commit of v0.1.8. This repository takes actions by commit only
+      - uses: badmintoncryer/terraform-provider-preflight@2358ab5c8fd54a740a20a5ce602f544505046f81
         with: { working-directory: tests/fixtures/accept, plan: tests/fixtures/accept/plan.json }
       - id: reject
         continue-on-error: true
-        uses: badmintoncryer/terraform-provider-preflight@7ec1e8da271dd4bc26dafc59d3f84715687ad5d5
+        uses: badmintoncryer/terraform-provider-preflight@2358ab5c8fd54a740a20a5ce602f544505046f81
         with: { working-directory: tests/fixtures/reject, plan: tests/fixtures/reject/plan.json }
       - run: '[ "${{ steps.reject.outcome }}" = failure ]'
         shell: bash
