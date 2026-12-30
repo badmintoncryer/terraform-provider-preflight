@@ -1,0 +1,148 @@
+
+ERROR tests/fixtures/fields/main.tf:23  aws_autoscalingplans_scaling_plan.bad
+  scaling_instruction.predictive_scaling_max_capacity_behavior is SetMaxCapacityAboveForecastCapacity but there is no scaling_instruction.predictive_scaling_max_capacity_buffer
+  fix: Add scaling_instruction.predictive_scaling_max_capacity_buffer, a percentage
+  rule: pf-autoscalingplans-predictive-capacity-buffer
+
+ERROR tests/fixtures/fields/main.tf:29  aws_autoscalingplans_scaling_plan.bad
+  scaling_instruction.predictive_scaling_mode is set without a load metric to forecast from
+  fix: Add PredefinedLoadMetricSpecification or CustomizedLoadMetricSpecification
+  rule: pf-autoscalingplans-predictive-load-metric
+
+ERROR tests/fixtures/fields/main.tf:57  aws_ce_anomaly_monitor.bad
+  a DIMENSIONAL monitor has no monitor_dimension
+  fix: Add monitor_dimension
+  rule: pf-ce-anomaly-monitor-type-fields
+
+ERROR tests/fixtures/fields/main.tf:71  aws_ce_anomaly_subscription.bad
+  the subscription has neither Threshold nor threshold_expression
+  fix: Add threshold_expression
+  rule: pf-ce-anomaly-subscription-threshold-exactly-one
+
+ERROR tests/fixtures/fields/main.tf:97  aws_cloudwatch_metric_alarm.bad
+  the alarm has EvaluationCriteria but no evaluation_interval; a PromQL alarm needs both
+  fix: Add evaluation_interval, in seconds
+  rule: pf-cloudwatch-alarm-evaluation-interval
+
+ERROR tests/fixtures/fields/main.tf:126  aws_cloudwatch_log_transformer.bad
+  Flatten is true but there is no transformer_config.list_to_map.flattened_element to say which element to keep
+  fix: Set transformer_config.list_to_map.flattened_element to first or last
+  rule: pf-logs-transformer-flattened-element
+
+ERROR tests/fixtures/fields/main.tf:149  aws_codebuild_fleet.bad
+  compute_type is ATTRIBUTE_BASED_COMPUTE but there is no ComputeConfiguration to say how much vCPU, memory and disk
+  fix: Add ComputeConfiguration with vCpu, memory or disk
+  rule: pf-codebuild-fleet-attribute-based-compute-configuration
+
+ERROR tests/fixtures/fields/main.tf:170  aws_codebuild_project.bad
+  environment.compute_type is ATTRIBUTE_BASED_COMPUTE but the environment has no Fleet; on-demand builds cannot use it
+  fix: Set Environment.Fleet, or pick a BUILD_* compute type
+  rule: pf-codebuild-attribute-based-compute-needs-fleet
+
+ERROR tests/fixtures/fields/main.tf:198  aws_datasync_task.bad
+  Atime is NONE with Mtime PRESERVE; DataSync needs Atime BEST_EFFORT to keep modification times
+  fix: Set Atime to BEST_EFFORT, or Mtime to NONE
+  rule: pf-datasync-task-atime-mtime
+
+ERROR tests/fixtures/fields/main.tf:215  aws_dms_s3_endpoint.bad
+  cdc_inserts_only and cdc_inserts_and_updates are both true
+  fix: Set only one of cdc_inserts_only and cdc_inserts_and_updates to true
+  rule: pf-dms-endpoint-s3-cdc-inserts-exclusive
+
+ERROR tests/fixtures/fields/main.tf:229  aws_launch_template.bad
+  Ipv4Prefixes and network_interfaces.ipv4_prefix_count are both set
+  fix: Keep the prefix list or the count, not both
+  rule: pf-ec2-launch-template-prefix-count-exclusive
+
+ERROR tests/fixtures/fields/main.tf:247  aws_ec2_fleet.bad
+  spot_options.maintenance_strategies.capacity_rebalance.replacement_strategy is launch-before-terminate but there is no spot_options.maintenance_strategies.capacity_rebalance.termination_delay
+  fix: Add spot_options.maintenance_strategies.capacity_rebalance.termination_delay, 120 to 7200 seconds
+  rule: pf-ec2-fleet-rebalance-termination-delay
+
+ERROR tests/fixtures/fields/main.tf:284  aws_spot_fleet_request.bad
+  instance_pools_to_use_count is set with allocation_strategy capacityOptimized; only lowestPrice spreads over a set number of pools
+  fix: Remove instance_pools_to_use_count, or use lowestPrice
+  rule: pf-ec2-fleet-instance-pools-strategy
+
+ERROR tests/fixtures/fields/main.tf:290  aws_spot_fleet_request.bad_type
+  SpotMaintenanceStrategies is set on a fleet of type request; only a maintain fleet replaces instances
+  fix: Set Type to maintain, or remove the maintenance strategies
+  rule: pf-ec2-fleet-maintenance-strategies-type
+
+ERROR tests/fixtures/fields/main.tf:312  aws_vpc_route_server.bad
+  persist_routes is enable but there is no persist_routes_duration
+  fix: Add persist_routes_duration, 1 to 5 minutes
+  rule: pf-ec2-route-server-persist-routes-duration
+
+ERROR tests/fixtures/fields/main.tf:323  aws_vpc_ipv6_cidr_block_association.bad
+  ipv6_cidr_block is set without ipv6_pool or ipv6_ipam_pool_id
+  fix: Add ipv6_pool or ipv6_ipam_pool_id, or use assign_generated_ipv6_cidr_block instead
+  rule: pf-ec2-vpc-cidr-block-ipv6-pool
+
+ERROR tests/fixtures/fields/main.tf:343  aws_ecs_service.bad
+  volume_configuration.managed_ebs_volume.volume_initialization_rate is set on a volume that is not created from a snapshot
+  fix: Add volume_configuration.managed_ebs_volume.snapshot_id, or remove volume_configuration.managed_ebs_volume.volume_initialization_rate
+  rule: pf-ecs-volume-initialization-rate-needs-snapshot
+
+ERROR tests/fixtures/fields/main.tf:379  aws_elasticache_replication_group.bad
+  node_group_configuration.replica_availability_zones has 1 entries but node_group_configuration.replica_count is 2
+  fix: List one zone for each replica
+  rule: pf-elasticache-node-group-replica-zones-count
+
+ERROR tests/fixtures/fields/main.tf:404  aws_lb_listener_rule.bad
+  the transform has no UrlRewriteConfig, which its Type needs
+  fix: Add the config that matches the Type
+  rule: pf-elbv2-rule-transform-config
+
+ERROR tests/fixtures/fields/main.tf:437  aws_fis_experiment_template.bad
+  the stop condition watches a CloudWatch alarm but has no Value with its ARN
+  fix: Set Value to the ARN of the alarm
+  rule: pf-fis-stop-condition-value
+
+ERROR tests/fixtures/fields/main.tf:457  aws_fsx_openzfs_file_system.bad
+  read_cache_configuration.sizing_mode is USER_PROVISIONED but there is no read_cache_configuration.size
+  fix: Add read_cache_configuration.size
+  rule: pf-fsx-openzfs-read-cache-size
+
+ERROR tests/fixtures/fields/main.tf:476  aws_imagebuilder_infrastructure_configuration.bad
+  subnet_id is set without security_group_ids
+  fix: Add security_group_ids with a group of the same VPC
+  rule: pf-imagebuilder-infrastructure-subnet-security-groups
+
+ERROR tests/fixtures/fields/main.tf:487  aws_imagebuilder_image_pipeline.bad
+  Workflows is set without an execution_role to run them
+  fix: Add execution_role
+  rule: pf-imagebuilder-workflows-execution-role
+
+ERROR tests/fixtures/fields/main.tf:510  aws_ivs_recording_configuration.bad
+  thumbnail_configuration.recording_mode is INTERVAL but there is no thumbnail_configuration.target_interval_seconds
+  fix: Add thumbnail_configuration.target_interval_seconds, 1 to 60
+  rule: pf-ivs-recording-thumbnail-interval
+
+ERROR tests/fixtures/fields/main.tf:548  aws_rds_global_cluster.bad
+  storage_encrypted is set together with source_db_cluster_identifier; the global cluster inherits it
+  fix: Remove it, and set it on the source cluster
+  rule: pf-rds-global-cluster-inherited-fields
+
+ERROR tests/fixtures/fields/main.tf:565  aws_resourcegroups_group.bad
+  the group has both ResourceQuery and Configuration
+  fix: Keep only one of ResourceQuery and Configuration
+  rule: pf-resourcegroups-query-configuration-exclusive
+
+ERROR tests/fixtures/fields/main.tf:571  aws_resourcegroups_group.bad_query
+  StackIdentifier is set in a TAG_FILTERS_1_0 query
+  fix: Use TagFilters, or set Type to CLOUDFORMATION_STACK_1_0
+  rule: pf-resourcegroups-query-type-fields
+
+ERROR tests/fixtures/fields/main.tf:587  aws_rolesanywhere_trust_anchor.bad
+  the notification setting is enabled but has no Threshold
+  fix: Add Threshold, the number of days before expiry
+  rule: pf-rolesanywhere-notification-threshold
+
+ERROR tests/fixtures/fields/main.tf:607  aws_s3vectors_vector_bucket.bad
+  encryption_configuration.sse_type is aws:kms but there is no encryption_configuration.kms_key_arn; S3 Vectors has no default KMS key
+  fix: Add encryption_configuration.kms_key_arn, or use AES256
+  rule: pf-s3vectors-encryption-kms-key
+
+60 resources, 204 rules checked: 29 errors, 0 warnings
+16 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

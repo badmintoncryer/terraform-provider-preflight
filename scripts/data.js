@@ -139,3 +139,4 @@ const out = path.join(ROOT, 'data', 'data.json.gz');
 fs.writeFileSync(out, zlib.gzipSync(JSON.stringify(data), { level: 9 }));
 console.log(`${borrowed} helpers copied between rules`);
 console.log(`${usable.size} of ${bundle.rules.length} rules, ${fs.statSync(out).size} bytes`);
+require('./api.js');

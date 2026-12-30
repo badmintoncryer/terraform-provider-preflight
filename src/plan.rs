@@ -4,7 +4,7 @@ use crate::{
     data::Data,
     hcl::{self, Index, Tree},
 };
-use hcl_edit::{expr::Expression, structure::Body};
+use hcl_edit::{expr::Expression, structure::Body, template::Element};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::{
@@ -13,8 +13,8 @@ use std::{
     sync::OnceLock,
 };
 
-/// Where the provider's default differs from CloudFormation's default
-const KEEP: [&str; 1] = ["return_data"];
+/// Where the provider's default differs from CloudFormation's default, or goes against another argument that is written
+const KEEP: [&str; 3] = ["return_data", "atime", "mtime"];
 
 pub struct Res<'a> {
     pub rc: &'a Value,
@@ -107,6 +107,9 @@ impl Resolver<'_> {
                     v => Value::String(v.to_string()),
                 }
             }
+            Some(Expression::HeredocTemplate(t)) => {
+                self.written(&t.template, module, me).unwrap_or(unknown())
+            }
             Some(e) => match hcl::reference(e)
                 .and_then(|r| self.target(&r, module, me).map(|t| (t, r.attr)))
             {
@@ -118,6 +121,60 @@ impl Resolver<'_> {
                 None => unknown(),
             },
             None => unknown(),
+        }
+    }
+    /// JSON written as text, with some of its values filled in. The rest of it is known all the same
+    fn written(
+        &self,
+        t: &hcl_edit::template::Template,
+        module: &str,
+        me: &Option<String>,
+    ) -> Option<Value> {
+        static PART: OnceLock<Regex> = OnceLock::new();
+        let part = PART.get_or_init(|| {
+            Regex::new("(?s)\"(?:[^\"\\\\]|\\\\.)*\"|\u{e000}\\d+\u{e001}").unwrap()
+        });
+        let mut filled = vec![];
+        let mut text = String::new();
+        for e in t.iter() {
+            match e {
+                Element::Literal(s) => text += s.as_str(),
+                Element::Interpolation(i) => {
+                    text += &format!("\u{e000}{}\u{e001}", filled.len());
+                    filled.push(&i.expr);
+                }
+                Element::Directive(_) => return None,
+            }
+        }
+        let text = part.replace_all(&text, |c: &regex::Captures| match &c[0] {
+            s if s.starts_with('"') => s.to_string(),
+            s => format!("\"{s}\""),
+        });
+        let mut v: Value = serde_json::from_str(&text).ok()?;
+        self.fill(&mut v, &filled, module, me);
+        (v.is_object() || v.is_array()).then(|| Value::String(v.to_string()))
+    }
+    fn fill(&self, v: &mut Value, filled: &[&Expression], module: &str, me: &Option<String>) {
+        match v {
+            Value::String(s) if s.contains('\u{e000}') => {
+                let one = s
+                    .strip_prefix('\u{e000}')
+                    .and_then(|s| s.strip_suffix('\u{e001}')?.parse::<usize>().ok());
+                let known = |e: &Expression| match e {
+                    Expression::FuncCall(f) => {
+                        hcl::json_arg(f).map(|a| self.document(a, module, me))
+                    }
+                    // A reference to another resource
+                    e => Some(self.expr(Some(e), module, me)).filter(is_fn),
+                };
+                *v = one.and_then(|i| known(filled[i])).unwrap_or(unknown());
+            }
+            Value::Array(a) => a.iter_mut().for_each(|x| self.fill(x, filled, module, me)),
+            Value::Object(o) if o.keys().any(|k| k.contains('\u{e000}')) => *v = unknown(),
+            Value::Object(o) => o
+                .values_mut()
+                .for_each(|x| self.fill(x, filled, module, me)),
+            _ => {}
         }
     }
     /// The argument of jsonencode. What is not written directly stays unknown

@@ -19,5 +19,7 @@
  "AWS::SES::ConfigurationSetEventDestination@aws_ses_event_destination": [],
  "AWS::MSK::BatchScramSecret@aws_msk_single_scram_secret_association": [],
  "AWS::DMS::Endpoint@aws_dms_s3_endpoint": [],
- "AWS::CloudFront::Distribution@aws_cloudfront_multitenant_distribution": []
+ "AWS::CloudFront::Distribution@aws_cloudfront_multitenant_distribution": [],
+ "AWS::EC2::VPCCidrBlock@aws_vpc_ipv6_cidr_block_association": [],
+ "AWS::FSx::FileSystem@aws_fsx_openzfs_file_system": []
 }

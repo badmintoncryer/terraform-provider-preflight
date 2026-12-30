@@ -24,6 +24,8 @@ pub struct Hit {
     pub sure: bool,
     /// What is wrong, without the name of the attribute
     pub what: String,
+    /// A name inside the text of the attribute, to find the line
+    pub leaf: Option<String>,
 }
 
 /// Compiles a pattern once, however many resources it is for
@@ -34,7 +36,7 @@ fn matches(id: usize, pattern: &str, v: &str) -> bool {
     // For AWS, $ may also stand before a newline at the end
     re.is_match(v) || v.strip_suffix('\n').is_some_and(|v| re.is_match(v))
 }
-fn compile(pattern: &str) -> Result<Regex, regex::Error> {
+pub fn compile(pattern: &str) -> Result<Regex, regex::Error> {
     regex::RegexBuilder::new(pattern)
         .dot_matches_new_line(true)
         .build()
@@ -170,6 +172,7 @@ fn walk(
                 rule,
                 sure,
                 what,
+                leaf: None,
             });
         }
         return;

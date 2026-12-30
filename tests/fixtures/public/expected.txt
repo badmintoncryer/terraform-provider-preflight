@@ -4,8 +4,7 @@ ERROR tests/fixtures/public/main.tf:102  aws_ecs_service.wrong
   fix: Point load_balancer.container_name at a container of the referenced task definition
   rule: pf-ecs-svc-lb-container-name-missing
 
-49 resources, 803 rules checked: 1 errors, 0 warnings
+49 resources, 808 rules checked: 1 errors, 0 warnings
 not checked: aws_ecs_task_definition.elsewhere container_definitions (unknown until apply)
-not checked: aws_ssm_document.session content (unknown until apply)
 no rules yet: aws_inspector_assessment_target, aws_inspector_assessment_template, aws_inspector_resource_group
-73 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+75 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

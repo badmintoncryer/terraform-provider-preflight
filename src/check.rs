@@ -1,5 +1,6 @@
 //! Runs the rules, and turns the findings back into Terraform names and file lines
 use crate::{
+    calls,
     convert::{self, UNKNOWN},
     data::{cfn, data},
     hcl::{self, Tree},
@@ -632,7 +633,7 @@ fn pass(
         let raw = Value::Object(raw);
         let secrets = &r.rc["change"]["after_sensitive"];
         let found = limits::check(r.ty, &raw, secrets, &r.defaults).into_iter();
-        over.extend(found.map(|h| (i, h)));
+        over.extend(found.chain(calls::check(r.ty, &raw)).map(|h| (i, h)));
         doc.insert(native(i), json!({"Type": r.ty, "Properties": raw}));
         types.insert(r.ty.into());
         info.insert(
@@ -1136,7 +1137,7 @@ fn pass(
         if noop(i) || exclude.contains(h.rule) {
             continue;
         }
-        let (file, line, ignored) = place(r, &h.at, None, h.rule);
+        let (file, line, ignored) = place(r, &h.at, h.leaf.as_deref(), h.rule);
         if ignored {
             rep.ignored += 1;
             continue;
@@ -1146,7 +1147,8 @@ fn pass(
             let same = f.address == r.addr && f.line == line && line > 0;
             same && !limits::RULES.contains(&f.rule.as_str()) && (f.error || !h.sure)
         };
-        if rep.findings.iter().any(told) {
+        let call = calls::RULES.contains(&h.rule);
+        if !call && rep.findings.iter().any(told) {
             continue;
         }
         let name: Vec<&str> = h.at.iter().map(|a| a.0.as_str()).collect();
@@ -1158,7 +1160,11 @@ fn pass(
             address: r.addr.into(),
             file,
             line,
-            message: format!("{} {}", name.join("."), h.what),
+            message: if call {
+                h.what
+            } else {
+                format!("{} {}", name.join("."), h.what)
+            },
             fix: String::new(),
             url: String::new(),
         });

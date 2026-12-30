@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.environ['HOME']
 BASE = os.environ.get('SURVEY_BASE', 'https://github.com/')
 KEEP = ('aws_iam_policy_document', 'aws_caller_identity', 'aws_region', 'aws_partition', 'aws_availability_zones', 'aws_default_tags', 'aws_arn', 'aws_service_principal')
-LIMITS = {'aws-samples/serverless-patterns': 150, 'aws-ia/terraform-aws-eks-blueprints': 30}
+LIMITS = {'aws-samples/serverless-patterns': 1, 'aws-ia/terraform-aws-eks-blueprints': 30}
 ENV = dict(PATH=os.environ['PATH'], HOME=HOME, TF_PLUGIN_CACHE_DIR=HOME + '/cache', TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE='1', TF_INPUT='0', CHECKPOINT_DISABLE='1',
            GIT_TERMINAL_PROMPT='0', GIT_SSH_COMMAND='false', GIT_LFS_SKIP_SMUDGE='1', AWS_EC2_METADATA_DISABLED='true')
 for k in ('TF_CLI_CONFIG_FILE',):
@@ -277,6 +277,9 @@ def survey(name, info):
         rs = roots(work)
         n = LIMITS.get(name, 6)
         pick = sorted(random.Random(name).sample(rs, n)) if len(rs) > n else rs
+        # Those with a state machine or a schedule always
+        calls = [d for d in rs if re.search('aws_sfn_state_machine|aws_scheduler_schedule', '\n'.join(read(f) for f in tf(d)))]
+        pick = sorted({*pick, *calls[:150]})
         res = [dict(repo=name, stage='repo', roots=len(rs), kind=info['kind'])]
         if not pick:
             return res
