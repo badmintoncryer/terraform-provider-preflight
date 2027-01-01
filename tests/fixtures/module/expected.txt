@@ -4,5 +4,5 @@ ERROR tests/fixtures/module/m/main.tf:9  module.svc["a"].aws_lb_target_group.t
   fix: Keep the timeout strictly below the interval
   rule: pf-elbv2-hc-timeout-interval
 
-6 resources, 182 rules checked: 1 errors, 0 warnings
-18 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+6 resources, 184 rules checked: 1 errors, 0 warnings
+19 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

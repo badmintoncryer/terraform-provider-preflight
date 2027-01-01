@@ -4,5 +4,5 @@ ERROR tests/fixtures/nulls/queue/main.tf:6  module.bad.aws_sqs_queue.q
   fix: Set fifo_queue: true (and name the queue *.fifo) or drop the FIFO-only attributes
   rule: pf-sqs-fifo-only-attributes
 
-4 resources, 65 rules checked: 1 errors, 0 warnings
+4 resources, 68 rules checked: 1 errors, 0 warnings
 6 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

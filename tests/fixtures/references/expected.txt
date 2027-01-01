@@ -4,7 +4,7 @@ ERROR tests/fixtures/references/main.tf:24  aws_sqs_queue_policy.arn
   fix: List the queues with id (the queue URL), not the arn attribute
   rule: pf-sqs-queue-policy-queues
 
-3 resources, 31 rules checked: 1 errors, 0 warnings
+3 resources, 33 rules checked: 1 errors, 0 warnings
 not checked: aws_sqs_queue_policy.arn policy (unknown until apply)
 not checked: aws_sqs_queue_policy.url policy (unknown until apply)
 3 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

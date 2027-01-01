@@ -45,6 +45,6 @@ ERROR tests/fixtures/limits/main.tf:112  aws_lb_listener.redirect
   fix: Start Path with /
   rule: pf-elbv2-action-redirect-path-leading-slash
 
-15 resources, 233 rules checked: 11 errors, 0 warnings
+15 resources, 234 rules checked: 11 errors, 0 warnings
 1 findings ignored by comments
-19 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
+20 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

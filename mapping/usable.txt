@@ -105,6 +105,7 @@ pf-aoss-security-policy-encryption-body-shape
 pf-aoss-security-policy-network-body-shape
 pf-apigw-access-log-format-request-id
 pf-apigw-api-key-value-length
+pf-apigw-authorizer-identity-source-header
 pf-apigw-authorizer-ttl-range
 pf-apigw-authorizer-uri-format
 pf-apigw-body-lambda-integration-post
@@ -124,6 +125,7 @@ pf-apigw-integration-http-uri
 pf-apigw-integration-request-parameter-value
 pf-apigw-integration-response-selection-pattern
 pf-apigw-integration-vpc-link-connection-id
+pf-apigw-lambda-authorizer-uri-required
 pf-apigw-lambda-integration-permission
 pf-apigw-lambda-integration-post
 pf-apigw-method-authorization-scopes-cognito
@@ -199,6 +201,7 @@ pf-apigwv2-request-parameter-action
 pf-apigwv2-response-parameter-action
 pf-apigwv2-response-parameter-status-code
 pf-apigwv2-route-authorization-scopes-jwt
+pf-apigwv2-route-custom-authorizer-id
 pf-apigwv2-route-jwt-authorizer-id
 pf-apigwv2-route-key-greedy-last
 pf-apigwv2-route-response-key-default
@@ -456,6 +459,7 @@ pf-asg-predictive-forbids-other-policy-props
 pf-asg-predictive-metric-pair-xor-individual
 pf-asg-predictive-mq-dup-id-per-array
 pf-asg-predictive-mq-exactly-one-returndata
+pf-asg-predictive-one-load-one-scaling
 pf-asg-predictive-requires-config
 pf-asg-scaling-process-case
 pf-asg-sched-capacity-fields-ordering
@@ -1061,6 +1065,7 @@ pf-cloudwatch-alarm-expressions-max
 pf-cloudwatch-alarm-low-sample-enum
 pf-cloudwatch-alarm-low-sample-percentile
 pf-cloudwatch-alarm-metric-ids-unique
+pf-cloudwatch-alarm-metric-required-props
 pf-cloudwatch-alarm-metrics-max
 pf-cloudwatch-alarm-period
 pf-cloudwatch-alarm-search-expression
@@ -1527,6 +1532,7 @@ pf-dynamodb-kinesis-precision
 pf-dynamodb-kinesis-stream-region
 pf-dynamodb-lsi-attribute-definitions
 pf-dynamodb-lsi-count
+pf-dynamodb-lsi-projection-nonkey
 pf-dynamodb-lsi-shape
 pf-dynamodb-ondemand-throughput-billing
 pf-dynamodb-pitr-recovery-period

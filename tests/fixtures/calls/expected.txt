@@ -19,5 +19,5 @@ WARN  tests/fixtures/calls/main.tf:121  aws_scheduler_schedule.late
   ssm putParameter: Type is "string"; it is written String. The schedule is created, and the call fails when it runs.
   rule: pf-api-call-suspect
 
-8 resources, 116 rules checked: 4 errors, 1 warnings
+8 resources, 118 rules checked: 4 errors, 1 warnings
 4 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

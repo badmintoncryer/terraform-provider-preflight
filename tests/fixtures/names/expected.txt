@@ -84,5 +84,5 @@ ERROR tests/fixtures/names/main.tf:291  aws_wafv2_web_acl_rule.bad[1]
   fix: Give every rule in Rules[] a distinct Priority and a distinct Name
   rule: pf-wafv2-rule-unique
 
-72 resources, 346 rules checked: 17 errors, 0 warnings
+72 resources, 348 rules checked: 17 errors, 0 warnings
 30 rules for these resources cannot be checked on Terraform yet (--skipped lists them)

@@ -34,5 +34,5 @@ ERROR tests/fixtures/shapes/main.tf:290  aws_iam_user.u
   fix: Collapse similar ARNs with a wildcard, or move statements into customer managed policies (AWS::IAM::ManagedPolicy; iam.ManagedPolicy in CDK, where iam.Policy and addToPolicy both write inline policies): each holds 6,144 characters, and a user takes 10 by default (20 max), a group 10. The inline totals (user 2,048, group 5,120) cannot be raised, and minifying does not help because IAM does not count whitespace
   rule: pf-iam-user-group-inline-policies-total-size
 
-36 resources, 308 rules checked: 7 errors, 0 warnings
+36 resources, 311 rules checked: 7 errors, 0 warnings
 24 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
