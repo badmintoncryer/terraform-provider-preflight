@@ -144,5 +144,5 @@ ERROR tests/fixtures/fields/main.tf:607  aws_s3vectors_vector_bucket.bad
   fix: Add encryption_configuration.kms_key_arn, or use AES256
   rule: pf-s3vectors-encryption-kms-key
 
-60 resources, 204 rules checked: 29 errors, 0 warnings
+60 resources, 205 rules checked: 29 errors, 0 warnings
 16 rules for these resources cannot be checked on Terraform yet (--skipped lists them)
